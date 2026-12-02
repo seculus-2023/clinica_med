@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}Locação {{ loc.recurso }}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-key"></i>{{ loc.recurso }} <span class="badge text-bg-{{ loc.cor }} fs-6 align-middle">{{ loc.get_status_display }}</span></h1>
+    <p>{{ loc.medico }} · {{ loc.periodo_txt }}</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'locacao:painel' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+    {% if pode_editar %}
+      {% if loc.status == 'solicitada' or loc.status == 'confirmada' %}<a href="{% url 'locacao:editar' loc.pk %}" class="btn btn-light border"><i class="bi bi-pencil"></i> Editar</a>{% endif %}
+      {% if loc.status == 'solicitada' %}
+        <form method="post" action="{% url 'locacao:acao' loc.pk 'confirmar' %}">{% csrf_token %}<button class="btn btn-success"><i class="bi bi-check2"></i> Confirmar</button></form>
+        <button class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#recusar">Recusar</button>
+      {% elif loc.status == 'confirmada' %}
+        <form method="post" action="{% url 'locacao:acao' loc.pk 'entregar' %}">{% csrf_token %}<button class="btn btn-primary" {% if not loc.preparo_completo %}disabled title="Conclua o checklist de preparo"{% endif %}><i class="bi bi-box-arrow-in-right"></i> Entregar sala</button></form>
+      {% elif loc.status == 'em_uso' %}
+        <form method="post" action="{% url 'locacao:acao' loc.pk 'devolver' %}">{% csrf_token %}<button class="btn btn-primary" {% if not loc.devolucao_completa %}disabled title="Conclua o checklist de devolução"{% endif %}><i class="bi bi-box-arrow-left"></i> Registrar devolução</button></form>
+      {% endif %}
+      {% if loc.status == 'solicitada' or loc.status == 'confirmada' %}<button class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancelar">Cancelar</button>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="collapse mb-3" id="recusar"><form method="post" action="{% url 'locacao:acao' loc.pk 'recusar' %}" class="card card-body d-flex flex-row gap-2">{% csrf_token %}
+  <input name="motivo" class="form-control" placeholder="Motivo (enviado ao profissional)" aria-label="Motivo da recusa"><button class="btn btn-danger text-nowrap">Recusar solicitação</button></form></div>
+<div class="collapse mb-3" id="cancelar"><form method="post" action="{% url 'locacao:acao' loc.pk 'cancelar' %}" class="card card-body">{% csrf_token %}
+  {% if multa_prevista %}<div class="alert alert-warning py-2 small mb-2">Fora do prazo de cancelamento ({{ loc.recurso.cancelamento_horas }}h): a conta a receber passa a ser a multa de R$ {{ multa_prevista|floatformat:2 }}.</div>{% endif %}
+  <div class="d-flex gap-2"><input name="motivo" class="form-control" placeholder="Motivo do cancelamento" aria-label="Motivo do cancelamento"><button class="btn btn-danger text-nowrap">Cancelar locação</button></div></form></div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6"><i class="bi bi-info-circle"></i> Dados da locação</h2>
+      <dl class="row small mb-0">
+        <dt class="col-5">Profissional</dt><dd class="col-7">{{ loc.medico }}{% if loc.medico.celular %}<br><span class="text-muted">{{ loc.medico.celular }}</span>{% endif %}</dd>
+        <dt class="col-5">Sala / equipamento</dt><dd class="col-7">{{ loc.recurso }}{% if loc.recurso.tipo == 'sala' %}<br><span class="text-muted">{{ loc.recurso.get_composicao_display }}</span>{% endif %}</dd>
+        <dt class="col-5">Período</dt><dd class="col-7">{{ loc.periodo_txt }}</dd>
+        <dt class="col-5">Cobrança</dt><dd class="col-7">{{ loc.get_modalidade_display }}</dd>
+        {% if loc.finalidade %}<dt class="col-5">Finalidade</dt><dd class="col-7">{{ loc.finalidade }}</dd>{% endif %}
+        <dt class="col-5">Origem</dt><dd class="col-7">{{ loc.get_origem_display }}{% if loc.criado_por %} · {{ loc.criado_por }}{% endif %}</dd>
+        {% if loc.confirmado_em %}<dt class="col-5">Confirmada</dt><dd class="col-7">{{ loc.confirmado_em|date:"d/m/Y H:i" }}{% if loc.confirmado_por %} · {{ loc.confirmado_por }}{% endif %}</dd>{% endif %}
+        {% if loc.preparo_ok_em %}<dt class="col-5">Sala pronta</dt><dd class="col-7">{{ loc.preparo_ok_em|date:"d/m/Y H:i" }}</dd>{% endif %}
+        {% if loc.entregue_em %}<dt class="col-5">Entregue</dt><dd class="col-7">{{ loc.entregue_em|date:"d/m/Y H:i" }}</dd>{% endif %}
+        {% if loc.devolvido_em %}<dt class="col-5">Devolvida</dt><dd class="col-7">{{ loc.devolvido_em|date:"d/m/Y H:i" }}</dd>{% endif %}
+        {% if loc.motivo %}<dt class="col-5">Motivo</dt><dd class="col-7">{{ loc.motivo }}</dd>{% endif %}
+        {% if loc.observacoes %}<dt class="col-5">Observações</dt><dd class="col-7">{{ loc.observacoes|linebreaksbr }}</dd>{% endif %}
+      </dl>
+    </div></div>
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6"><i class="bi bi-cash-coin"></i> Valores e financeiro</h2>
+      <table class="table table-sm small mb-2"><tbody>
+        <tr><td>{{ loc.recurso }}</td><td class="text-end">R$ {{ loc.valor_sala|floatformat:2 }}</td></tr>
+        {% for e in equipamentos %}<tr><td>{{ e.recurso }}</td><td class="text-end">R$ {{ e.valor|floatformat:2 }}</td></tr>{% endfor %}
+        {% if loc.desconto %}<tr><td>Desconto</td><td class="text-end">− R$ {{ loc.desconto|floatformat:2 }}</td></tr>{% endif %}
+        <tr class="fw-semibold"><td>Total</td><td class="text-end">R$ {{ loc.valor|floatformat:2 }}</td></tr>
+        {% if loc.multa %}<tr class="text-danger"><td>Multa de cancelamento</td><td class="text-end">R$ {{ loc.multa|floatformat:2 }}</td></tr>{% endif %}
+      </tbody></table>
+      {% for lan in lancamentos %}
+        <div class="small d-flex justify-content-between border-top pt-1"><span>{{ lan.descricao|truncatechars:50 }}<br><span class="text-muted">venc. {{ lan.vencimento|date:"d/m/Y" }}</span></span>
+          <span class="text-end">R$ {{ lan.valor|floatformat:2 }}<br><span class="badge text-bg-{% if lan.status == 'pago' %}success{% elif lan.status == 'cancelado' %}secondary{% elif lan.atrasado %}danger{% else %}warning{% endif %}">{{ lan.situacao }}</span></span></div>
+      {% empty %}<div class="small text-muted">{% if loc.status == 'solicitada' %}A conta a receber é gerada na confirmação.{% else %}Sem lançamento.{% endif %}</div>{% endfor %}
+    </div></div>
+  </div>
+  <div class="col-lg-7">
+    {% if loc.status == 'solicitada' %}
+      <div class="alert alert-light border small"><i class="bi bi-list-check"></i> O checklist de preparo e devolução é gerado na confirmação, a partir da composição da sala (<a href="{% url 'locacao:composicao' loc.recurso.pk %}">editar composição</a>).</div>
+    {% else %}
+      {% include "locacao/_checklist.html" with titulo="Checklist de preparo (antes de entregar)" itens=preparo aberto=preparo_aberto concluido=preparo_ok pendentes=preparo_pend vazio="Sem itens." %}
+      {% include "locacao/_checklist.html" with titulo="Checklist de devolução (depois do uso)" itens=devolucao aberto=devolucao_aberta concluido=devolucao_ok pendentes=devolucao_pend vazio="Sem itens." %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

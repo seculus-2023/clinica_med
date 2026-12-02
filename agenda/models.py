@@ -74,10 +74,43 @@ class PacoteSessao(ClinicaModel):
 class Recurso(ClinicaModel):
     """Sala ou equipamento reservado junto com o atendimento (evita dois usos no mesmo horário)."""
     TIPOS = [('sala', 'Sala / consultório'), ('equipamento', 'Equipamento')]
+    COMPOSICAO = [('vazia', 'Sala vazia (sem mobília/equipamentos)'), ('consultorio', 'Consultório mobiliado'),
+                  ('procedimento', 'Sala de procedimentos / pequenas cirurgias'), ('exame', 'Sala de exames'),
+                  ('outro', 'Outra')]
     nome = models.CharField(max_length=100)
     tipo = models.CharField(max_length=12, choices=TIPOS, default='sala')
     descricao = models.CharField('Descrição', max_length=200, blank=True)
     cor = models.CharField('Cor', max_length=7, default='#64748b')
+    composicao = models.CharField('Composição', max_length=15, choices=COMPOSICAO, default='consultorio',
+                                  help_text='Os itens (equipamentos, instrumental, materiais) ficam em '
+                                            '"Composição e checklist".')
+    # --- aluguel ---
+    aluguel = models.BooleanField('Disponível para aluguel', default=False,
+                                  help_text='Profissionais autorizados podem alugar pela recepção ou pelo app do médico.')
+    valor_hora = models.DecimalField('Valor por hora (R$)', max_digits=10, decimal_places=2, null=True, blank=True,
+                                     help_text='Vazio = não aluga por hora.')
+    valor_periodo = models.DecimalField('Valor por período (R$)', max_digits=10, decimal_places=2, null=True,
+                                        blank=True, help_text='Vazio = não aluga por período (turno).')
+    horas_periodo = models.PositiveSmallIntegerField('Horas de um período', default=4,
+                                                     help_text='Ex.: 4 = manhã ou tarde. Acima disso, conta outro período.')
+    valor_diaria = models.DecimalField('Valor da diária (R$)', max_digits=10, decimal_places=2, null=True,
+                                       blank=True, help_text='Vazio = não aluga por dia.')
+    medicos_autorizados = models.ManyToManyField(
+        Medico, blank=True, related_name='recursos_autorizados', verbose_name='Profissionais que podem alugar',
+        help_text='Vazio (e sem especialidades marcadas) = qualquer profissional cadastrado.')
+    especialidades_autorizadas = models.ManyToManyField(
+        'cadastros.Especialidade', blank=True, related_name='+', verbose_name='Especialidades que podem alugar',
+        help_text='Profissionais dessas especialidades também podem alugar.')
+    intervalo_minutos = models.PositiveSmallIntegerField(
+        'Intervalo entre locações (min)', default=0, help_text='Tempo de limpeza/preparo/esterilização entre usos.')
+    cancelamento_horas = models.PositiveSmallIntegerField('Cancelamento sem custo até (horas antes)', default=24)
+    multa_cancelamento = models.DecimalField('Multa por cancelamento tardio (%)', max_digits=5, decimal_places=2,
+                                             default=0, help_text='Percentual do valor cobrado se cancelar depois do prazo.')
+    aprovacao_automatica = models.BooleanField('Confirmar automaticamente as reservas do app do médico',
+                                               default=False,
+                                               help_text='Desmarcado: a recepção aprova cada solicitação.')
+    regras = models.TextField('Regras de uso', blank=True,
+                              help_text='Aparece para o profissional ao reservar (ex.: devolver instrumental lavado).')
     ativo = models.BooleanField(default=True)
 
     class Meta:
@@ -87,6 +120,19 @@ class Recurso(ClinicaModel):
 
     def __str__(self):
         return self.nome
+
+    def modalidades(self):
+        """Modalidades de aluguel oferecidas: [(código, rótulo, valor)]."""
+        ops = [('hora', 'Por hora', self.valor_hora), ('periodo', f'Por período ({self.horas_periodo}h)',
+                                                       self.valor_periodo), ('dia', 'Diária', self.valor_diaria)]
+        return [o for o in ops if o[2] is not None]
+
+    def autorizado(self, medico):
+        medicos = list(self.medicos_autorizados.values_list('pk', flat=True))
+        esps = list(self.especialidades_autorizadas.values_list('pk', flat=True))
+        if not medicos and not esps:
+            return True
+        return medico.pk in medicos or medico.especialidades.filter(pk__in=esps).exists()
 
 
 class BloqueioAgenda(ClinicaModel):

@@ -32,6 +32,7 @@
       <a class="item {% ativo '/agenda/espera' %}" href="{% url 'agenda:espera_list' %}"><i class="bi bi-hourglass-split"></i>Lista de espera</a>
       <a class="item {% ativo '/agenda/bloqueios' %}" href="{% url 'agenda:bloqueio_list' %}"><i class="bi bi-slash-circle"></i>Bloqueios de agenda</a>
       <a class="item {% ativo '/agenda/recursos' %}" href="{% url 'agenda:recurso_list' %}"><i class="bi bi-door-open"></i>Salas e equipamentos</a>
+      <a class="item {% ativo '/locacao' %}" href="{% url 'locacao:painel' %}"><i class="bi bi-key"></i>Aluguel de salas</a>
       {% endif %}
       {% if perm|pode:'sessoes' %}
       <a class="item {% ativo '/agenda/pacotes' %}" href="{% url 'agenda:pacote_list' %}"><i class="bi bi-stack"></i>Pacotes de sessões</a>

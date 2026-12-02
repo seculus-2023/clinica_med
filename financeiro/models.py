@@ -76,6 +76,8 @@ class Lancamento(ClinicaModel):
                               editable=False)
     orcamento = models.ForeignKey('Orcamento', on_delete=models.SET_NULL, null=True, blank=True, related_name='lancamentos',
                                   editable=False)
+    locacao = models.ForeignKey('locacao.Locacao', on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='lancamentos', editable=False, verbose_name='Aluguel de sala')
     fornecedor = models.CharField('Fornecedor / favorecido', max_length=150, blank=True)
     documento = models.CharField('Nº documento', max_length=50, blank=True)
     observacoes = models.TextField('Observações', blank=True)

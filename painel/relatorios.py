@@ -279,7 +279,7 @@ def _indicadores(c, ini, fim, ags, request):
 def _repasse(c, ini, fim, medico):
     taxas = {'credito': c.taxa_credito, 'debito': c.taxa_debito}
     lan = Lancamento.objects.filter(clinica=c, tipo='receita', status='pago', data_pagamento__range=(ini, fim),
-                                    medico__isnull=False).select_related('medico')
+                                    medico__isnull=False, locacao__isnull=True).select_related('medico')
     if medico:
         lan = lan.filter(medico_id=medico)
     por = {}

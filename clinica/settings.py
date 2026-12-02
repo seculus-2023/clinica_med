@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     'areamedica',
     'senhas',
     'ouvidoria',
+    'locacao',
     'painel',
 ]
 

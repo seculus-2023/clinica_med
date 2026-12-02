@@ -1,0 +1,29 @@
+<div class="card mb-3"><div class="card-body">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h6 mb-0"><i class="bi bi-list-check"></i> {{ titulo }}</h2>
+    {% if concluido %}<span class="badge text-bg-success">Concluído</span>{% elif itens %}<span class="badge text-bg-warning">{{ pendentes }} pendente(s)</span>{% endif %}
+  </div>
+  {% if itens %}
+  <form method="post" action="{% url 'locacao:checklist' loc.pk %}">{% csrf_token %}
+    <table class="table table-sm align-middle mb-2">
+      <tbody>{% for i in itens %}
+        <tr class="{% if i.situacao == 'ok' %}table-success{% elif i.situacao == 'problema' %}table-danger{% endif %}">
+          <td style="width:2rem">{% if aberto %}<input class="form-check-input" type="checkbox" name="item" value="{{ i.pk }}" aria-label="Selecionar {{ i.descricao }}" {% if i.situacao == 'pendente' %}checked{% endif %}>{% endif %}</td>
+          <td>{{ i.descricao }}{% if i.quantidade != 1 %} <span class="text-muted">× {{ i.quantidade|floatformat:"-2" }}</span>{% endif %}
+            <div class="small text-muted">{{ i.get_categoria_display }}{% if i.produto %} · estoque: {{ i.produto.saldo|floatformat:"-2" }} {{ i.produto.unidade }}{% endif %}
+              {% if i.estoque_insuficiente %}<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle"></i> estoque insuficiente</span>{% endif %}</div>
+            {% if i.observacao %}<div class="small">{{ i.observacao }}</div>{% endif %}</td>
+          <td class="small text-muted text-nowrap">{% if i.situacao != 'pendente' %}{{ i.get_situacao_display }}<br>{{ i.conferido_por|default:"" }} {{ i.conferido_em|date:"d/m H:i" }}{% else %}Pendente{% endif %}</td>
+          {% if aberto %}<td style="width:30%"><input name="obs_{{ i.pk }}" class="form-control form-control-sm" placeholder="Observação / problema" value="{{ i.observacao }}" aria-label="Observação"></td>{% endif %}
+        </tr>{% endfor %}</tbody>
+    </table>
+    {% if aberto and pode_editar %}
+    <div class="d-flex flex-wrap gap-2">
+      <button name="situacao" value="ok" class="btn btn-sm btn-success"><i class="bi bi-check2-all"></i> Marcar selecionados como OK</button>
+      <button name="situacao" value="problema" class="btn btn-sm btn-outline-danger"><i class="bi bi-exclamation-triangle"></i> Com problema</button>
+      <button name="situacao" value="pendente" class="btn btn-sm btn-light border">Voltar a pendente</button>
+    </div>
+    {% endif %}
+  </form>
+  {% else %}<div class="small text-muted">{{ vazio }}</div>{% endif %}
+</div></div>

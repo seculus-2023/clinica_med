@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}{% if object %}Editar locação{% else %}Nova locação{% endif %}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <h1><i class="bi bi-key"></i>{% if object %}Editar locação{% else %}Nova locação de sala / equipamento{% endif %}</h1>
+  <a href="{% if object %}{% url 'locacao:detalhe' object.pk %}{% else %}{% url 'locacao:painel' %}{% endif %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+<form method="post" class="card" novalidate id="form-locacao" data-preco="{% url 'locacao:preco' %}" data-pk="{{ object.pk|default:'' }}">
+  {% csrf_token %}
+  <div class="card-body">
+    {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    {% if object.status == 'confirmada' %}<div class="alert alert-info py-2 small">Locação confirmada: mudanças de horário ou valor atualizam a conta a receber, se ainda não foi recebida.</div>{% endif %}
+    <div class="row g-3">
+      {% for f in form %}
+        {% if f.widget_type == 'textarea' or f.widget_type == 'checkboxselectmultiple' %}{% include "_campo.html" with col="col-12" %}
+        {% else %}{% include "_campo.html" with col="col-md-6 col-xl-4" %}{% endif %}
+      {% endfor %}
+    </div>
+    <div class="alert alert-light border mt-3 mb-0 small" id="previa" hidden></div>
+  </div>
+  <div class="card-footer bg-transparent d-flex gap-2 justify-content-end">
+    <button class="btn btn-primary"><i class="bi bi-check2"></i> Salvar</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var f = document.getElementById('form-locacao'), caixa = document.getElementById('previa');
+  function campo(n) { return f.querySelector('[name="' + n + '"]'); }
+  function atualizar() {
+    var p = new URLSearchParams();
+    ['recurso', 'inicio', 'fim', 'modalidade', 'desconto'].forEach(function (n) { var c = campo(n); if (c) p.set(n, c.value); });
+    f.querySelectorAll('[name="equipamentos"]:checked').forEach(function (c) { p.append('eq', c.value); });
+    if (f.dataset.pk) p.set('pk', f.dataset.pk);
+    if (!p.get('recurso') || !p.get('inicio') || !p.get('fim')) { caixa.hidden = true; return; }
+    fetch(f.dataset.preco + '?' + p.toString(), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      caixa.hidden = false;
+      if (!d.ok) { caixa.className = 'alert alert-warning mt-3 mb-0 small'; caixa.textContent = d.erro || 'Confira início e término.'; return; }
+      caixa.className = 'alert ' + (d.conflito ? 'alert-danger' : 'alert-light border') + ' mt-3 mb-0 small';
+      caixa.textContent = 'Sala: ' + d.sala + ' · Equipamentos: ' + d.equipamentos + ' · Total: ' + d.total + (d.conflito ? ' — ' + d.conflito : '');
+    }).catch(function () {});
+  }
+  f.addEventListener('change', atualizar);
+  atualizar();
+})();
+</script>
+{% endblock %}

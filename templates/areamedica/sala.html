@@ -1,0 +1,65 @@
+{% extends "areamedica/base.html" %}
+{% block titulo %}{{ r.nome }}{% endblock %}
+{% block corpo %}
+<header class="am-topo">
+  <div class="am-topo-linha">
+    <a href="{% url 'areamedica:salas' %}" class="am-icone" aria-label="Voltar para as salas"><i class="bi bi-arrow-left"></i></a>
+    <div class="am-quem">
+      <div class="am-nome">{{ r.nome }}</div>
+      <div class="am-clinica">{% if r.tipo == 'sala' %}{{ r.get_composicao_display }}{% else %}Equipamento{% endif %}</div>
+    </div>
+    {% include "areamedica/_menu.html" %}
+  </div>
+  <div class="am-dia">
+    <a class="am-icone" href="?data={{ anterior|date:'Y-m-d' }}" aria-label="Dia anterior"><i class="bi bi-chevron-left"></i></a>
+    <label class="am-data">
+      <span>{% if data == hoje %}Hoje, {% endif %}{{ data|date:"l, d \d\e F" }}</span>
+      <input type="date" value="{{ data|date:'Y-m-d' }}" min="{{ hoje|date:'Y-m-d' }}" onchange="location.href='?data='+this.value" aria-label="Escolher data">
+    </label>
+    <a class="am-icone" href="?data={{ seguinte|date:'Y-m-d' }}" aria-label="Próximo dia"><i class="bi bi-chevron-right"></i></a>
+  </div>
+</header>
+<main class="am-conteudo">
+  {% for m in messages %}<div class="alert alert-{{ m.tags }} py-2 small">{{ m }}</div>{% endfor %}
+
+  <section class="am-bloco">
+    <h2>Ocupação do dia</h2>
+    {% for f in faixas %}
+      <div class="d-flex justify-content-between small py-1 border-bottom"><span>{{ f.inicio|time:"H:i" }}–{{ f.fim|time:"H:i" }}</span>
+        <span class="{% if f.minha %}text-success fw-semibold{% else %}text-muted{% endif %}">{{ f.rotulo }}</span></div>
+    {% empty %}<div class="small text-success"><i class="bi bi-check-circle"></i> Livre o dia todo.</div>{% endfor %}
+    {% if r.intervalo_minutos %}<div class="small text-muted mt-2">Intervalo de {{ r.intervalo_minutos }} min entre locações para preparo da sala.</div>{% endif %}
+  </section>
+
+  <section class="am-bloco">
+    <h2>Reservar</h2>
+    <form method="post" novalidate>{% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row g-2">
+        {% include "_campo.html" with f=form.data col="col-12" %}
+        {% include "_campo.html" with f=form.hora_inicio col="col-6" %}
+        {% include "_campo.html" with f=form.hora_fim col="col-6" %}
+        {% include "_campo.html" with f=form.modalidade col="col-12" %}
+        {% if form.equipamentos %}{% include "_campo.html" with f=form.equipamentos col="col-12" %}{% endif %}
+        {% include "_campo.html" with f=form.finalidade col="col-12" %}
+        {% include "_campo.html" with f=form.observacoes col="col-12" %}
+      </div>
+      <button class="btn btn-primary w-100 mt-3"><i class="bi bi-calendar-check"></i>
+        {% if r.aprovacao_automatica %}Reservar{% else %}Solicitar reserva{% endif %}</button>
+      <div class="small text-muted mt-2">
+        {% for cod, rot, valor in r.modalidades %}{{ rot }}: R$ {{ valor|floatformat:2 }}{% if not forloop.last %} · {% endif %}{% endfor %}<br>
+        {% if r.multa_cancelamento %}Cancelamento sem custo até {{ r.cancelamento_horas }}h antes; depois, multa de {{ r.multa_cancelamento|floatformat:0 }}%.{% else %}Cancelamento sem custo.{% endif %}
+        {% if not r.aprovacao_automatica %}<br>A clínica confirma a reserva; o valor é lançado no seu financeiro após a confirmação.{% endif %}
+      </div>
+    </form>
+  </section>
+
+  {% if itens %}
+  <section class="am-bloco">
+    <h2>O que {% if r.tipo == 'sala' %}a sala oferece{% else %}acompanha{% endif %}</h2>
+    <ul class="small mb-0 ps-3">{% for i in itens %}<li>{{ i.descricao }}{% if i.quantidade != 1 %} ({{ i.quantidade|floatformat:"-2" }}){% endif %} <span class="text-muted">· {{ i.get_categoria_display }}</span></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if r.regras %}<section class="am-bloco"><h2>Regras de uso</h2><div class="small">{{ r.regras|linebreaksbr }}</div></section>{% endif %}
+</main>
+{% endblock %}

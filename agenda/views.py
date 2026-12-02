@@ -379,5 +379,9 @@ class RecursoCrud(Crud):
     modulo = 'agenda'
     nome, nome_plural, url, icone = 'Sala / equipamento', 'Salas e equipamentos', 'agenda:recurso', 'bi-door-open'
     descricao = 'Recursos reservados junto com o atendimento. Vincule ao tipo de atendimento para reservar automaticamente.'
-    colunas = [('nome', 'Nome'), ('tipo', 'Tipo'), ('descricao', 'Descrição'), ('ativo', 'Ativo')]
+    colunas = [('nome', 'Nome'), ('tipo', 'Tipo'), ('composicao', 'Composição'), ('aluguel', 'Aluga'),
+               ('valor_hora', 'Hora', 'moeda'), ('valor_periodo', 'Período', 'moeda'),
+               ('valor_diaria', 'Diária', 'moeda'), ('ativo', 'Ativo')]
     busca = ['nome']
+    filtros = [('aluguel', 'Aluguel', [('True', 'Disponível para aluguel'), ('False', 'Uso da clínica')])]
+    acoes_linha = [('locacao:composicao', 'bi-list-check', 'Composição e checklist')]

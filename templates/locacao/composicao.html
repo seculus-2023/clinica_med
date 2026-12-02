@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titulo %}Composição - {{ recurso }}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-list-check"></i>Composição e checklist: {{ recurso }}</h1>
+    <p>{% if recurso.tipo == 'sala' %}{{ recurso.get_composicao_display }}. {% endif %}Estes itens viram o checklist de preparo de cada locação confirmada; os marcados em “Conferir na devolução” também entram no checklist de devolução.</p></div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'agenda:recurso_editar' recurso.pk %}" class="btn btn-light border"><i class="bi bi-pencil"></i> Dados e preços da sala</a>
+    <a href="{% url 'agenda:recurso_list' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+  </div>
+</div>
+<form method="post" class="card" novalidate>{% csrf_token %}
+  {{ fs.management_form }}
+  {% if fs.non_form_errors %}<div class="alert alert-danger m-3 py-2">{{ fs.non_form_errors|join:" " }}</div>{% endif %}
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Categoria</th><th>Item</th><th style="width:7rem">Qtd.</th><th>Produto do estoque (materiais)</th><th>Devolução</th><th style="width:5rem">Ordem</th><th>Excluir</th></tr></thead>
+    <tbody>{% for f in fs %}
+      <tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+        <td>{{ f.categoria }}</td>
+        <td>{{ f.descricao }}{% if f.descricao.errors %}<div class="text-danger small">{{ f.descricao.errors|join:" " }}</div>{% endif %}</td>
+        <td>{{ f.quantidade }}</td>
+        <td>{{ f.produto }}</td>
+        <td class="text-center">{{ f.conferir_devolucao }}</td>
+        <td>{{ f.ordem }}</td>
+        <td class="text-center">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card-footer bg-transparent d-flex justify-content-between align-items-center">
+    <span class="small text-muted">Ex.: foco cirúrgico, maca, bisturi elétrico, kit de instrumental estéril, luvas estéreis (estoque), “Sala higienizada” (preparo). Salve para abrir mais linhas.</span>
+    <button class="btn btn-primary"><i class="bi bi-check2"></i> Salvar</button>
+  </div>
+</form>
+{% endblock %}

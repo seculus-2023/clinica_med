@@ -1,0 +1,36 @@
+{% extends "areamedica/base.html" %}
+{% block titulo %}Alugar sala{% endblock %}
+{% block corpo %}
+<header class="am-topo">
+  <div class="am-topo-linha">
+    <a href="{% url 'areamedica:agenda' %}" class="am-icone" aria-label="Voltar para a agenda"><i class="bi bi-arrow-left"></i></a>
+    <div class="am-quem">
+      <div class="am-nome">Alugar sala ou equipamento</div>
+      <div class="am-clinica">{{ medico.nome }} · {{ request.clinica.nome }}</div>
+    </div>
+    {% include "areamedica/_menu.html" %}
+  </div>
+</header>
+<main class="am-conteudo">
+  {% for m in messages %}<div class="alert alert-{{ m.tags }} py-2 small">{{ m }}</div>{% endfor %}
+  <a href="{% url 'areamedica:locacoes' %}" class="am-voltar-hoje"><i class="bi bi-key"></i> Minhas reservas</a>
+  {% for r in recursos %}
+  <article class="am-card" style="--cor: {{ r.cor }}">
+    <a href="{% url 'areamedica:sala' r.pk %}" class="am-card-link">
+      <i class="bi {% if r.tipo == 'sala' %}bi-door-open{% else %}bi-tools{% endif %} fs-4"></i>
+      <div class="am-info">
+        <div class="am-paciente">{{ r.nome }}</div>
+        <div class="am-meta">{% if r.tipo == 'sala' %}{{ r.get_composicao_display }}{% else %}Equipamento{% endif %}{% if r.descricao %} · {{ r.descricao }}{% endif %}</div>
+        <div class="am-tags">
+          {% for cod, rot, valor in r.modalidades %}<span class="am-tag">{{ rot }}: R$ {{ valor|floatformat:2 }}</span>{% endfor %}
+        </div>
+      </div>
+      <i class="bi bi-chevron-right am-seta"></i>
+    </a>
+  </article>
+  {% empty %}
+  <div class="am-vazio"><i class="bi bi-door-closed"></i><b>Nenhuma sala disponível para você</b>
+    <span>Peça à clínica para liberar o aluguel no cadastro da sala.</span></div>
+  {% endfor %}
+</main>
+{% endblock %}

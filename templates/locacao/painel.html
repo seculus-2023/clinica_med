@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}Aluguel de salas{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-key"></i>Aluguel de salas e equipamentos</h1><p>Reservas de profissionais locatários, checklist de preparo e devolução e cobrança no financeiro.</p></div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'locacao:mapa' %}" class="btn btn-light border"><i class="bi bi-grid-3x3-gap"></i> Mapa do dia</a>
+    <a href="{% url 'agenda:recurso_list' %}?aluguel=True" class="btn btn-light border"><i class="bi bi-door-open"></i> Salas</a>
+    {% if pode_editar %}<a href="{% url 'locacao:nova' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nova locação</a>{% endif %}
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><a href="?aba=solicitadas" class="text-decoration-none"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-inbox"></i></div><div><div class="v">{{ k.solicitadas }}</div><div class="l">Solicitações a aprovar</div></div></div></a></div>
+  <div class="col-6 col-lg-3"><a href="?aba=hoje" class="text-decoration-none"><div class="card kpi"><div class="ic ic-blue"><i class="bi bi-calendar-day"></i></div><div><div class="v">{{ k.hoje }}</div><div class="l">Locações hoje</div></div></div></a></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-red"><i class="bi bi-list-check"></i></div><div><div class="v">{{ k.preparo }}</div><div class="l">Checklist pendente (até 48h)</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-green"><i class="bi bi-cash-coin"></i></div><div><div class="v">R$ {{ k.receita_mes|floatformat:2 }}</div><div class="l">Aluguéis do mês</div></div></div></div>
+</div>
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <ul class="nav nav-pills">
+    <li class="nav-item"><a class="nav-link {% if aba == 'solicitadas' %}active{% endif %}" href="?aba=solicitadas">Solicitadas{% if k.solicitadas %} ({{ k.solicitadas }}){% endif %}</a></li>
+    <li class="nav-item"><a class="nav-link {% if aba == 'hoje' %}active{% endif %}" href="?aba=hoje">Hoje</a></li>
+    <li class="nav-item"><a class="nav-link {% if aba == 'proximas' %}active{% endif %}" href="?aba=proximas">Próximas</a></li>
+    <li class="nav-item"><a class="nav-link {% if aba == 'historico' %}active{% endif %}" href="?aba=historico">Todas</a></li>
+  </ul>
+  <form class="ms-auto d-flex flex-wrap gap-2"><input type="hidden" name="aba" value="{{ aba }}">
+    <input name="q" value="{{ f.q }}" class="form-control" placeholder="Profissional, finalidade..." aria-label="Buscar">
+    <select name="recurso" class="form-select" onchange="this.form.submit()" aria-label="Sala"><option value="">Todas as salas</option>{% for r in recursos %}<option value="{{ r.pk }}" {% if f.recurso == r.pk|stringformat:"s" %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+    <select name="medico" class="form-select" onchange="this.form.submit()" aria-label="Profissional"><option value="">Todos os profissionais</option>{% for m in medicos %}<option value="{{ m.pk }}" {% if f.medico == m.pk|stringformat:"s" %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+  </form>
+</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle">
+  <thead><tr><th>Quando</th><th>Sala / equipamento</th><th>Profissional</th><th>Finalidade</th><th>Valor</th><th>Status</th><th>Checklist</th><th></th></tr></thead>
+  <tbody>{% for loc in locacoes %}
+    <tr>
+      <td class="text-nowrap">{{ loc.periodo_txt }}<div class="small text-muted">{{ loc.get_modalidade_display }}{% if loc.origem == 'app_medico' %} · <i class="bi bi-phone"></i> app{% endif %}</div></td>
+      <td><span class="d-inline-block rounded-circle me-1" style="width:.6rem;height:.6rem;background:{{ loc.recurso.cor }}"></span>{{ loc.recurso }}</td>
+      <td>{{ loc.medico }}</td>
+      <td>{{ loc.finalidade|default:"-"|truncatechars:40 }}</td>
+      <td class="text-nowrap">R$ {{ loc.valor|floatformat:2 }}</td>
+      <td><span class="badge text-bg-{{ loc.cor }}">{{ loc.get_status_display }}</span></td>
+      <td>{% if loc.status == 'confirmada' %}{% if loc.preparo_ok_em %}<span class="text-success small"><i class="bi bi-check2-circle"></i> Sala pronta</span>{% else %}<span class="text-danger small"><i class="bi bi-hourglass"></i> Preparar</span>{% endif %}{% elif loc.status == 'em_uso' %}<span class="small text-muted">Aguardando devolução</span>{% else %}-{% endif %}</td>
+      <td class="text-end"><a href="{% url 'locacao:detalhe' loc.pk %}" class="btn btn-sm btn-primary">Abrir</a></td></tr>
+  {% empty %}<tr><td colspan="8"><div class="vazio"><i class="bi bi-key"></i>Nenhuma locação nesta lista.</div></td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

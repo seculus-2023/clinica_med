@@ -253,3 +253,95 @@ def manifest(request):
             {'name': 'Pacientes de hoje', 'url': '/medico/', 'icons': [{'src': icone, 'sizes': '192x192'}]},
         ],
     }, content_type='application/manifest+json')
+
+
+# --------------------------------------------------------------------------- aluguel de salas
+def _pode_reservar(request, proprio):
+    if not (proprio or tem_permissao(request, 'agenda', 'editar')):
+        raise PermissionDenied
+
+
+def salas(request):
+    """Salas e equipamentos que o profissional pode alugar."""
+    from locacao.services import recursos_para
+
+    resp, med, proprio = _preparar(request)
+    if resp:
+        return resp
+    return render(request, 'areamedica/salas.html', {
+        'medico': med, 'proprio': proprio, 'recursos': recursos_para(request.clinica, med),
+        'varias_clinicas': _clinicas_do_usuario(request.user).count() > 1})
+
+
+def sala(request, pk):
+    """Ocupação do dia + pedido de reserva."""
+    from locacao import services
+    from locacao.forms import SolicitarForm
+    from locacao.models import Locacao
+
+    resp, med, proprio = _preparar(request)
+    if resp:
+        return resp
+    recurso = next((r for r in services.recursos_para(request.clinica, med) if r.pk == pk), None)
+    if recurso is None:
+        raise PermissionDenied
+    hoje = timezone.localdate()
+    data = parse_date(request.POST.get('data') or request.GET.get('data') or '') or hoje
+    form = SolicitarForm(request.POST or None, recurso=recurso, medico=med, initial={'data': data})
+    if request.method == 'POST':
+        _pode_reservar(request, proprio)
+        if form.is_valid():
+            d = form.cleaned_data
+            loc = Locacao(clinica=request.clinica, recurso=recurso, medico=med, inicio=d['inicio'], fim=d['fim'],
+                          modalidade=d['modalidade'], finalidade=d.get('finalidade', ''),
+                          observacoes=d.get('observacoes', ''))
+            try:
+                services.salvar(loc, list(d.get('equipamentos') or []), request.user, app=True)
+            except services.ErroLocacao as e:
+                form.add_error(None, str(e))
+            else:
+                messages.success(request, 'Reserva confirmada.' if loc.status == 'confirmada' else
+                                 'Solicitação enviada: a clínica vai confirmar a reserva.')
+                return redirect('areamedica:locacoes')
+    return render(request, 'areamedica/sala.html', {
+        'medico': med, 'proprio': proprio, 'r': recurso, 'form': form, 'data': data, 'hoje': hoje,
+        'anterior': data - timedelta(days=1), 'seguinte': data + timedelta(days=1),
+        'faixas': services.ocupacao_do_dia(request.clinica, recurso, data, medico=med),
+        'itens': recurso.composicao_itens.exclude(categoria='preparo')})
+
+
+def locacoes(request):
+    from locacao.models import Locacao
+    from locacao.services import multa_prevista
+
+    resp, med, proprio = _preparar(request)
+    if resp:
+        return resp
+    agora = timezone.now()
+    qs = Locacao.objects.filter(clinica=request.clinica, medico=med).select_related('recurso').prefetch_related(
+        'equipamentos__recurso')
+    proximas = list(qs.filter(fim__gte=agora).exclude(status__in=('cancelada', 'recusada', 'concluida')))
+    for loc in proximas:
+        loc.multa_se_cancelar = multa_prevista(loc)
+    return render(request, 'areamedica/locacoes.html', {
+        'medico': med, 'proprio': proprio, 'proximas': proximas,
+        'anteriores': qs.exclude(pk__in=[p.pk for p in proximas]).order_by('-inicio')[:20],
+        'varias_clinicas': _clinicas_do_usuario(request.user).count() > 1})
+
+
+@require_POST
+def locacao_cancelar(request, pk):
+    from locacao import services
+    from locacao.models import Locacao
+
+    resp, med, proprio = _preparar(request)
+    if resp:
+        return resp
+    _pode_reservar(request, proprio)
+    loc = get_object_or_404(Locacao, pk=pk, clinica=request.clinica, medico=med)
+    try:
+        aviso = services.cancelar(loc, request.user, request.POST.get('motivo', '').strip(), pelo_medico=proprio)
+        messages.success(request, 'Reserva cancelada. ' + aviso)
+    except services.ErroLocacao as e:
+        messages.error(request, str(e))
+    return redirect('areamedica:locacoes')

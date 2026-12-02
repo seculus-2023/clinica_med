@@ -86,6 +86,12 @@ class AgendamentoForm(ClinicaModelForm):
             if uso:
                 self.add_error('recurso', f'{recurso} já está reservado(a) para {uso.medico} às '
                                           f'{timezone.localtime(uso.inicio):%H:%M}.')
+            elif recurso:
+                from locacao.services import locacao_de_outro
+                alugada = locacao_de_outro(self.clinica, recurso, inicio, fim, medico)
+                if alugada:
+                    self.add_error('recurso', f'{recurso} está alugado(a) para {alugada.medico} em '
+                                              f'{alugada.periodo_txt}.')
             if bloqueio:
                 self.add_error('inicio', f'Horário bloqueado: {bloqueio}.')
             elif c:
@@ -169,4 +175,12 @@ class RecursoForm(ClinicaModelForm):
         from .models import Recurso
         model = Recurso
         exclude = []
-        widgets = {'cor': forms.TextInput(attrs={'type': 'color'})}
+        widgets = {'cor': forms.TextInput(attrs={'type': 'color'}),
+                   'medicos_autorizados': forms.CheckboxSelectMultiple,
+                   'especialidades_autorizadas': forms.CheckboxSelectMultiple}
+
+    def clean(self):
+        d = super().clean()
+        if d.get('aluguel') and not any(d.get(c) is not None for c in ('valor_hora', 'valor_periodo', 'valor_diaria')):
+            self.add_error('aluguel', 'Informe o valor por hora, por período ou a diária.')
+        return d

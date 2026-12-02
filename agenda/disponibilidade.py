@@ -27,6 +27,11 @@ def horarios_livres(clinica, medico, tipo, data, antecedencia_horas=None):
         ocupados += list(Agendamento.objects.filter(
             clinica=clinica, recurso_id=tipo.recurso_id, inicio__lt=ini_dia + timedelta(days=1), fim__gt=ini_dia
         ).exclude(status__in=('cancelado', 'faltou')).values_list('inicio', 'fim'))
+        if tipo.recurso.aluguel:  # sala alugada por outro profissional
+            from locacao.services import locacoes_do_recurso
+            ocupados += list(locacoes_do_recurso(clinica, tipo.recurso).filter(
+                inicio__lt=ini_dia + timedelta(days=1), fim__gt=ini_dia).exclude(medico=medico)
+                .values_list('inicio', 'fim'))
     livres = []
     for h in HorarioAtendimento.objects.filter(clinica=clinica, medico=medico, dia_semana=data.weekday()):
         t = timezone.make_aware(datetime.combine(data, h.inicio), tz)

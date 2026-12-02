@@ -13,4 +13,8 @@ urlpatterns = [
     path('atendimento/<int:pk>/', views.paciente, name='paciente'),
     path('atendimento/<int:pk>/status/', views.status, name='status'),
     path('atendimento/<int:pk>/chamar/', views.chamar, name='chamar'),
+    path('salas/', views.salas, name='salas'),
+    path('salas/<int:pk>/', views.sala, name='sala'),
+    path('aluguel/', views.locacoes, name='locacoes'),
+    path('aluguel/<int:pk>/cancelar/', views.locacao_cancelar, name='locacao_cancelar'),
 ]
