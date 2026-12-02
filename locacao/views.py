@@ -105,6 +105,11 @@ def editar(request, pk):
     return _form(request, loc)
 
 
+def _produtos(request):
+    from estoque.models import Produto
+    return Produto.objects.filter(clinica=request.clinica, ativo=True)
+
+
 @acesso('agenda')
 def detalhe(request, pk):
     loc = get_object_or_404(_qs(request).select_related('confirmado_por', 'criado_por'), pk=pk)
@@ -118,6 +123,10 @@ def detalhe(request, pk):
         'preparo_pend': pend(preparo), 'devolucao_pend': pend(devolucao),
         'preparo_ok': bool(preparo) and not pend(preparo), 'devolucao_ok': bool(devolucao) and not pend(devolucao),
         'preparo_aberto': loc.status == 'confirmada', 'devolucao_aberta': loc.status == 'em_uso',
+        'consumos': loc.consumos.select_related('produto'), 'previstos': services.materiais_previstos(loc),
+        'consumo_aberto': loc.status in ('em_uso', 'concluida') and not (
+            loc.lancamento_materiais and loc.lancamento_materiais.status == 'pago'),
+        'produtos': _produtos(request),
         'lancamentos': loc.lancamentos.all(), 'multa_prevista': services.multa_prevista(loc),
         'pode_editar': tem_permissao(request, 'agenda', 'editar')})
 
@@ -210,3 +219,57 @@ def preco(request):
     conflito = services.conflito(request.clinica, r, ini, fim, excluir=request.GET.get('pk') or None)
     return JsonResponse({'ok': True, 'sala': moeda(sala), 'equipamentos': moeda(extra),
                          'total': moeda(max(sala + extra - desc, Decimal('0'))), 'conflito': conflito})
+
+
+@acesso('agenda', 'editar')
+@require_POST
+def consumo(request, pk):
+    """Registra materiais consumidos: linhas previstas (prod_<id>) + linha livre (produto_extra/qtd_extra)."""
+    from estoque.models import Produto
+
+    loc = get_object_or_404(_qs(request), pk=pk)
+    produtos = {p.pk: p for p in Produto.objects.filter(clinica=request.clinica)}
+    itens = []
+
+    def qtd(valor):
+        try:  # aceita "2", "1,5" ou "1.5"
+            return Decimal((valor or '').strip().replace(',', '.') or '0')
+        except InvalidOperation:
+            return None
+
+    for chave, valor in request.POST.items():
+        if chave.startswith('prod_') and chave[5:].isdigit() and int(chave[5:]) in produtos:
+            itens.append((produtos[int(chave[5:])], qtd(valor)))
+    extra = request.POST.get('produto_extra', '')
+    if extra.isdigit() and int(extra) in produtos:
+        itens.append((produtos[int(extra)], qtd(request.POST.get('qtd_extra'))))
+    if request.POST.get('nenhum'):
+        itens = []
+    if any(q is None or q < 0 for _, q in itens):
+        messages.error(request, 'Quantidade inválida.')
+        return redirect('locacao:detalhe', pk)
+    try:
+        avisos = services.registrar_consumo(loc, itens, request.user)
+    except ErroLocacao as e:
+        messages.error(request, str(e))
+    else:
+        loc.refresh_from_db()
+        messages.success(request, f'Consumo registrado. Materiais cobrados: {moeda(loc.valor_materiais)}.'
+                         if loc.valor_materiais else 'Consumo registrado (sem cobrança).')
+        for a in avisos:
+            messages.warning(request, a)
+    return redirect('locacao:detalhe', pk)
+
+
+@acesso('agenda', 'editar')
+@require_POST
+def consumo_remover(request, pk, item):
+    from .models import ConsumoMaterial
+
+    c = get_object_or_404(ConsumoMaterial, pk=item, locacao__pk=pk, clinica=request.clinica)
+    try:
+        services.remover_consumo(c)
+        messages.success(request, f'{c.produto.nome} removido e devolvido ao estoque.')
+    except ErroLocacao as e:
+        messages.error(request, str(e))
+    return redirect('locacao:detalhe', pk)

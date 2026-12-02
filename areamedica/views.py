@@ -319,7 +319,7 @@ def locacoes(request):
         return resp
     agora = timezone.now()
     qs = Locacao.objects.filter(clinica=request.clinica, medico=med).select_related('recurso').prefetch_related(
-        'equipamentos__recurso')
+        'equipamentos__recurso', 'consumos__produto')
     proximas = list(qs.filter(fim__gte=agora).exclude(status__in=('cancelada', 'recusada', 'concluida')))
     for loc in proximas:
         loc.multa_se_cancelar = multa_prevista(loc)

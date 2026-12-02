@@ -109,6 +109,9 @@ class Recurso(ClinicaModel):
     aprovacao_automatica = models.BooleanField('Confirmar automaticamente as reservas do app do médico',
                                                default=False,
                                                help_text='Desmarcado: a recepção aprova cada solicitação.')
+    acrescimo_materiais = models.DecimalField(
+        'Acréscimo sobre o custo dos materiais (%)', max_digits=5, decimal_places=2, default=0,
+        help_text='Para materiais sem "preço cobrado de profissionais" no estoque.')
     regras = models.TextField('Regras de uso', blank=True,
                               help_text='Aparece para o profissional ao reservar (ex.: devolver instrumental lavado).')
     ativo = models.BooleanField(default=True)

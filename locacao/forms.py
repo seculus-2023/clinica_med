@@ -43,7 +43,8 @@ class LocacaoForm(ClinicaModelForm):
 class ItemComposicaoForm(forms.ModelForm):
     class Meta:
         model = ItemComposicao
-        fields = ['categoria', 'descricao', 'quantidade', 'produto', 'conferir_devolucao', 'ordem']
+        fields = ['categoria', 'descricao', 'quantidade', 'produto', 'quantidade_inclusa', 'conferir_devolucao',
+                  'ordem']
 
     def __init__(self, *args, clinica=None, **kwargs):
         super().__init__(*args, **kwargs)

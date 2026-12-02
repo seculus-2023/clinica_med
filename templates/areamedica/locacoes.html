@@ -23,6 +23,7 @@
     <div class="small mt-1">{{ loc.get_modalidade_display }} · <b>R$ {{ loc.valor|floatformat:2 }}</b>
       {% for e in loc.equipamentos.all %}<span class="am-tag ms-1">{{ e.recurso }}</span>{% endfor %}</div>
     {% if loc.finalidade %}<div class="small text-muted">{{ loc.finalidade }}</div>{% endif %}
+    {% if loc.consumos.all %}<div class="small mt-1">Materiais: {% for c in loc.consumos.all %}{{ c.quantidade|floatformat:"-2" }} {{ c.produto.nome }}{% if not forloop.last %}, {% endif %}{% endfor %} · <b>R$ {{ loc.valor_materiais|floatformat:2 }}</b></div>{% endif %}
     {% if loc.status == 'confirmada' and loc.preparo_ok_em %}<div class="small text-success mt-1"><i class="bi bi-check2-circle"></i> Sala pronta</div>{% endif %}
     {% if loc.status == 'solicitada' or loc.status == 'confirmada' %}
     <form method="post" action="{% url 'areamedica:locacao_cancelar' loc.pk %}" class="mt-2"
@@ -38,7 +39,7 @@
   {% if anteriores %}
   <section class="am-bloco"><h2>Anteriores e encerradas</h2>
     {% for loc in anteriores %}<div class="d-flex justify-content-between small py-1 border-bottom">
-      <span>{{ loc.recurso }} · {{ loc.periodo_txt }}</span><span class="text-muted">{{ loc.get_status_display }}{% if loc.multa %} · multa R$ {{ loc.multa|floatformat:2 }}{% endif %}</span></div>{% endfor %}
+      <span>{{ loc.recurso }} · {{ loc.periodo_txt }}</span><span class="text-muted">{{ loc.get_status_display }}{% if loc.valor_materiais %} · materiais R$ {{ loc.valor_materiais|floatformat:2 }}{% endif %}{% if loc.multa %} · multa R$ {{ loc.multa|floatformat:2 }}{% endif %}</span></div>{% endfor %}
   </section>
   {% endif %}
 </main>

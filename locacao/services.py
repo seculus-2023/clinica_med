@@ -11,7 +11,8 @@ from django.utils import timezone
 
 from contas.crud import moeda
 
-from .models import STATUS_ATIVOS, ChecklistItem, ItemComposicao, Locacao, LocacaoEquipamento
+from .models import (STATUS_ATIVOS, ChecklistItem, ConsumoMaterial, ItemComposicao, Locacao,
+                     LocacaoEquipamento)
 
 CATEGORIA_FINANCEIRA = 'Aluguel de salas e equipamentos'
 CENTAVO = Decimal('0.01')
@@ -275,6 +276,8 @@ def devolver(loc, usuario=None):
         raise ErroLocacao('Só locações em uso podem ser devolvidas.')
     if not loc.devolucao_completa:
         raise ErroLocacao('Confira todos os itens do checklist de devolução.')
+    if loc.exige_consumo and not loc.consumo_registrado_em:
+        raise ErroLocacao('Informe os materiais consumidos (ou "Nenhum material consumido") antes da devolução.')
     loc.status, loc.devolvido_em = 'concluida', timezone.now()
     loc.save(update_fields=['status', 'devolvido_em', 'atualizado_em'])
     problemas = loc.checklist.filter(situacao='problema')
@@ -312,6 +315,143 @@ def sincronizar_financeiro(loc, usuario=None):
         return None
     lan.valor, lan.vencimento, lan.descricao = loc.valor, venc, _descricao(loc)[:200]
     lan.save(update_fields=['valor', 'vencimento', 'descricao', 'atualizado_em'])
+    return lan
+
+
+# --------------------------------------------------------------------------- materiais consumidos
+CATEGORIA_MATERIAIS = 'Materiais consumidos em salas alugadas'
+
+
+def preco_material(produto, recurso):
+    if produto.preco_cobranca is not None:
+        return produto.preco_cobranca
+    acrescimo = Decimal(recurso.acrescimo_materiais or 0)
+    return (produto.custo_medio * (1 + acrescimo / 100)).quantize(CENTAVO)
+
+
+def materiais_previstos(loc):
+    """Materiais de estoque da composição (sala + equipamentos), com a franquia somada por produto."""
+    recursos = [loc.recurso_id, *loc.equipamentos.values_list('recurso_id', flat=True)]
+    por_produto = {}
+    for i in ItemComposicao.objects.filter(recurso_id__in=recursos, produto__isnull=False).select_related('produto'):
+        p = por_produto.setdefault(i.produto_id, {'produto': i.produto, 'quantidade': Decimal('0'),
+                                                  'inclusa': Decimal('0')})
+        p['quantidade'] += i.quantidade
+        p['inclusa'] += i.quantidade_inclusa
+    return list(por_produto.values())
+
+
+def _franquia_restante(loc, produto):
+    previsto = next((p['inclusa'] for p in materiais_previstos(loc) if p['produto'].pk == produto.pk), Decimal('0'))
+    usada = sum((c.inclusa for c in loc.consumos.filter(produto=produto)), Decimal('0'))
+    return max(previsto - usada, Decimal('0'))
+
+
+def _checar_materiais_editaveis(loc):
+    if loc.status not in ('em_uso', 'concluida'):
+        raise ErroLocacao('O consumo de materiais é informado com a sala em uso ou na devolução.')
+    lan = loc.lancamento_materiais
+    if lan and lan.status == 'pago':
+        raise ErroLocacao('Os materiais desta locação já foram recebidos no financeiro.')
+
+
+@transaction.atomic
+def registrar_consumo(loc, itens, usuario=None):
+    """`itens` = [(produto, quantidade)]. Baixa no estoque, aplica a franquia e atualiza a cobrança.
+
+    Lista sem quantidades registra "nenhum material consumido". Devolve avisos de estoque.
+    """
+    from contas.models import Lembrete
+    from estoque.models import MovimentoEstoque
+
+    _checar_materiais_editaveis(loc)
+    avisos, novos = [], 0
+    quando = timezone.localtime(loc.inicio)
+    for produto, qtd in itens:
+        qtd = Decimal(qtd or 0)
+        if qtd <= 0:
+            continue
+        if produto.clinica_id != loc.clinica_id:
+            raise ErroLocacao('Produto de outra clínica.')
+        inclusa = min(qtd, _franquia_restante(loc, produto))
+        unit = preco_material(produto, loc.recurso)
+        lote = (produto.movimentos.filter(tipo='entrada', validade__gte=timezone.localdate())
+                .order_by('validade').first())
+        mov = MovimentoEstoque.objects.create(
+            clinica=loc.clinica, produto=produto, tipo='saida', quantidade=qtd, usuario=usuario,
+            custo_unitario=produto.custo_medio, lote=lote.lote if lote else '',
+            validade=lote.validade if lote else None,
+            motivo=f'Aluguel {loc.recurso} {quando:%d/%m/%Y} - {loc.medico}'[:250])
+        ConsumoMaterial.objects.create(clinica=loc.clinica, locacao=loc, produto=produto, quantidade=qtd,
+                                       inclusa=inclusa, valor_unitario=unit,
+                                       valor=((qtd - inclusa) * unit).quantize(CENTAVO), movimento=mov,
+                                       usuario=usuario)
+        novos += 1
+        produto.refresh_from_db()
+        if produto.saldo < 0:
+            avisos.append(f'{produto.nome}: estoque ficou negativo ({produto.saldo:g} {produto.unidade}).')
+        elif produto.abaixo_minimo:
+            avisos.append(f'{produto.nome}: abaixo do estoque mínimo.')
+            Lembrete.objects.create(clinica=loc.clinica, origem='estoque_min',
+                                    titulo=f'Estoque mínimo: {produto.nome}'[:150],
+                                    mensagem=f'Saldo atual {produto.saldo} {produto.unidade} '
+                                             f'(mínimo {produto.estoque_minimo}).',
+                                    link=reverse('estoque:produto_kardex', args=[produto.pk]))
+    loc.consumo_registrado_em = loc.consumo_registrado_em or timezone.now()
+    loc.save(update_fields=['consumo_registrado_em', 'atualizado_em'])
+    lan = sincronizar_materiais(loc, usuario)
+    if lan and novos:
+        itens_txt = '; '.join(f'{c.quantidade:g} {c.produto.nome}' for c in loc.consumos.select_related('produto'))
+        _avisar_medico(loc, 'Materiais consumidos',
+                       f'Materiais usados em {loc.recurso} ({loc.periodo_txt}): {itens_txt}. '
+                       f'Total cobrado: {moeda(lan.valor)}.')
+    return avisos
+
+
+@transaction.atomic
+def remover_consumo(consumo):
+    loc = consumo.locacao
+    _checar_materiais_editaveis(loc)
+    produto = consumo.produto
+    if consumo.movimento_id:
+        consumo.movimento.delete()  # devolve ao estoque (recalcula o saldo)
+    consumo.delete()
+    # a franquia pode ter sido usada pela linha removida: redistribui nas restantes do mesmo produto
+    restantes = list(loc.consumos.filter(produto=produto).order_by('id'))
+    for c in restantes:
+        c.inclusa = Decimal('0')
+        c.save(update_fields=['inclusa'])
+    for c in restantes:
+        c.inclusa = min(c.quantidade, _franquia_restante(loc, produto))
+        c.valor = ((c.quantidade - c.inclusa) * c.valor_unitario).quantize(CENTAVO)
+        c.save(update_fields=['inclusa', 'valor'])
+    sincronizar_materiais(loc)
+
+
+def sincronizar_materiais(loc, usuario=None):
+    """Conta a receber dos materiais, separada da do aluguel (só altera se estiver pendente)."""
+    from financeiro.models import Lancamento
+
+    total = loc.valor_materiais
+    lan = loc.lancamento_materiais
+    descricao = f'Materiais - {_descricao(loc)}'[:200]
+    if lan is None or lan.status == 'cancelado':
+        if total <= 0:
+            return None
+        lan = Lancamento.objects.create(
+            clinica=loc.clinica, tipo='receita', descricao=descricao, valor=total,
+            vencimento=max(timezone.localdate(), timezone.localtime(loc.inicio).date()),
+            categoria=Lancamento.categoria_padrao(loc.clinica, 'receita', CATEGORIA_MATERIAIS),
+            medico=loc.medico, fornecedor=loc.medico.nome[:150], locacao=loc, criado_por=usuario)
+        loc.lancamento_materiais = lan
+        loc.save(update_fields=['lancamento_materiais', 'atualizado_em'])
+        return lan
+    if total <= 0:
+        lan.status = 'cancelado'
+        lan.save(update_fields=['status', 'atualizado_em'])
+        return None
+    lan.valor, lan.descricao = total, descricao
+    lan.save(update_fields=['valor', 'descricao', 'atualizado_em'])
     return lan
 
 

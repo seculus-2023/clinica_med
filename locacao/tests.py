@@ -23,8 +23,7 @@ def amanha(h, m=0, dias=1):
     return timezone.make_aware(datetime.combine(d, datetime.min.time()).replace(hour=h, minute=m))
 
 
-@mock.patch('notificacoes.services._despachar', lambda ids: None)
-class LocacaoTests(TestCase):
+class Base(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.clinica = Clinica.objects.create(nome='Clínica Teste')
@@ -49,7 +48,7 @@ class LocacaoTests(TestCase):
                                       descricao='Foco cirúrgico')
         ItemComposicao.objects.create(clinica=cls.clinica, recurso=cls.sala, categoria='material',
                                       descricao='Luvas estéreis', quantidade=4, produto=cls.luvas,
-                                      conferir_devolucao=False)
+                                      quantidade_inclusa=2, conferir_devolucao=False)
         cls.tipo = TipoAtendimento.objects.create(clinica=cls.clinica, nome='Consulta', duracao_minutos=30)
         cls.paciente = Paciente.objects.create(clinica=cls.clinica, nome='Carlos')
 
@@ -64,6 +63,9 @@ class LocacaoTests(TestCase):
                       inicio=ini or amanha(8), fim=fim or amanha(12), modalidade=kw.pop('modalidade', 'hora'), **kw)
         return services.salvar(loc, list(equipamentos), self.u_rec, confirmar_agora=confirmar, app=app)
 
+
+@mock.patch('notificacoes.services._despachar', lambda ids: None)
+class LocacaoTests(Base):
     # ------------------------------------------------------------------ preço
     def test_preco_por_hora_periodo_e_diaria(self):
         s = self.sala
@@ -187,6 +189,9 @@ class LocacaoTests(TestCase):
             services.marcar_item(itens[1], 'problema', self.u_rec)
         services.marcar_item(itens[0], 'ok', self.u_rec)
         services.marcar_item(itens[1], 'problema', self.u_rec, 'Lâmpada queimada')
+        with self.assertRaisesMessage(ErroLocacao, 'materiais consumidos'):
+            services.devolver(loc)
+        services.registrar_consumo(loc, [], self.u_rec)  # nenhum material consumido
         services.devolver(loc)
         self.assertEqual(loc.status, 'concluida')
         self.assertTrue(Lembrete.objects.filter(clinica=self.clinica, origem='locacao',
@@ -248,6 +253,7 @@ class LocacaoTests(TestCase):
             'composicao_itens-TOTAL_FORMS': '1', 'composicao_itens-INITIAL_FORMS': '0',
             'composicao_itens-0-categoria': 'equipamento', 'composicao_itens-0-descricao': 'Caneta e placa',
             'composicao_itens-0-quantidade': '1', 'composicao_itens-0-ordem': '0',
+            'composicao_itens-0-quantidade_inclusa': '0',
             'composicao_itens-0-conferir_devolucao': 'on'})
         self.assertRedirects(r, url)
         self.assertEqual(self.bisturi.composicao_itens.get().clinica, self.clinica)
@@ -290,3 +296,109 @@ class LocacaoTests(TestCase):
         loc.refresh_from_db()
         self.assertEqual(loc.status, 'cancelada')
         self.assertEqual(self.client.post(reverse('areamedica:locacao_cancelar', args=[outra.pk])).status_code, 404)
+
+
+@mock.patch('notificacoes.services._despachar', lambda ids: None)
+class ConsumoMaterialTests(Base):
+    """Luvas: custo 2,00, 2 inclusas no aluguel. Gaze: preço próprio de 1,50."""
+
+    def setUp(self):
+        from estoque.models import MovimentoEstoque
+        MovimentoEstoque.objects.create(clinica=self.clinica, produto=self.luvas, tipo='entrada', quantidade=10,
+                                        custo_unitario=Decimal('2.00'))
+        self.gaze = Produto.objects.create(clinica=self.clinica, nome='Gaze', preco_cobranca=Decimal('1.50'))
+        self.loc = self.reservar()
+        for item in self.loc.checklist.filter(fase='preparo'):
+            services.marcar_item(item, 'ok', self.u_rec)
+        services.entregar(self.loc)
+
+    def test_franquia_preco_e_baixa_no_estoque(self):
+        self.sala.acrescimo_materiais = Decimal('50')
+        self.sala.save()
+        self.loc.refresh_from_db()
+        services.registrar_consumo(self.loc, [(self.luvas, 5), (self.gaze, 4)], self.u_rec)
+        luvas = self.loc.consumos.get(produto=self.luvas)
+        self.assertEqual((luvas.inclusa, luvas.valor_unitario, luvas.valor),
+                         (Decimal('2'), Decimal('3.00'), Decimal('9.00')))  # custo 2,00 + 50%; 3 cobradas
+        self.assertEqual(self.loc.consumos.get(produto=self.gaze).valor, Decimal('6.00'))  # preço próprio
+        self.luvas.refresh_from_db()
+        self.assertEqual(self.luvas.saldo, Decimal('5'))
+        self.loc.refresh_from_db()
+        lan = self.loc.lancamento_materiais
+        self.assertEqual((lan.valor, lan.medico, lan.locacao, lan.status),
+                         (Decimal('15.00'), self.ana, self.loc, 'pendente'))
+        self.assertNotEqual(self.loc.lancamento.pk, lan.pk)  # aluguel e materiais em contas separadas
+        self.assertEqual(self.loc.lancamento.valor, Decimal('200.00'))
+
+    def test_franquia_vale_para_a_soma_dos_registros(self):
+        services.registrar_consumo(self.loc, [(self.luvas, 1)], self.u_rec)
+        services.registrar_consumo(self.loc, [(self.luvas, 3)], self.u_rec)
+        self.assertEqual([c.inclusa for c in self.loc.consumos.all()], [Decimal('1'), Decimal('1')])
+        self.assertEqual(self.loc.valor_materiais, Decimal('4.00'))
+
+    def test_remover_devolve_estoque_e_redistribui_franquia(self):
+        services.registrar_consumo(self.loc, [(self.luvas, 2)], self.u_rec)
+        services.registrar_consumo(self.loc, [(self.luvas, 3)], self.u_rec)
+        services.remover_consumo(self.loc.consumos.order_by('id').first())
+        restante = self.loc.consumos.get()
+        self.assertEqual((restante.inclusa, restante.valor), (Decimal('2'), Decimal('2.00')))
+        self.luvas.refresh_from_db()
+        self.assertEqual(self.luvas.saldo, Decimal('7'))
+        services.remover_consumo(restante)
+        self.loc.refresh_from_db()
+        self.assertEqual(self.loc.lancamento_materiais.status, 'cancelado')
+
+    def test_so_franquia_nao_gera_cobranca(self):
+        services.registrar_consumo(self.loc, [(self.luvas, 2)], self.u_rec)
+        self.loc.refresh_from_db()
+        self.assertIsNone(self.loc.lancamento_materiais)
+        self.assertIsNotNone(self.loc.consumo_registrado_em)
+
+    def test_materiais_pagos_nao_podem_mudar(self):
+        services.registrar_consumo(self.loc, [(self.gaze, 2)], self.u_rec)
+        self.loc.refresh_from_db()
+        Lancamento.objects.filter(pk=self.loc.lancamento_materiais_id).update(status='pago')
+        self.loc.refresh_from_db()
+        with self.assertRaisesMessage(ErroLocacao, 'já foram recebidos'):
+            services.registrar_consumo(self.loc, [(self.gaze, 1)], self.u_rec)
+
+    def test_consumo_so_com_sala_em_uso_ou_concluida(self):
+        outra = self.reservar(amanha(14), amanha(15))
+        with self.assertRaisesMessage(ErroLocacao, 'sala em uso'):
+            services.registrar_consumo(outra, [(self.gaze, 1)], self.u_rec)
+
+    def test_estoque_negativo_avisa(self):
+        avisos = services.registrar_consumo(self.loc, [(self.gaze, 3)], self.u_rec)
+        self.assertIn('negativo', avisos[0])
+
+    def test_materiais_fora_do_repasse(self):
+        from painel.relatorios import _repasse
+        services.registrar_consumo(self.loc, [(self.gaze, 2)], self.u_rec)
+        Lancamento.objects.filter(locacao=self.loc).update(status='pago', data_pagamento=timezone.localdate())
+        hoje = timezone.localdate()
+        self.assertEqual(_repasse(self.clinica, hoje - timedelta(days=5), hoje + timedelta(days=5), None)[1], [])
+
+    def test_tela_registra_e_remove(self):
+        self.entrar(self.u_rec)
+        url = reverse('locacao:detalhe', args=[self.loc.pk])
+        self.assertContains(self.client.get(url), 'Materiais consumidos')
+        self.client.post(reverse('locacao:consumo', args=[self.loc.pk]),
+                         {f'prod_{self.luvas.pk}': '3', 'produto_extra': self.gaze.pk, 'qtd_extra': '1,5'})
+        self.assertEqual(self.loc.valor_materiais, Decimal('4.25'))  # 1 luva (2,00) + 1,5 gaze (1,50)
+        c = self.loc.consumos.get(produto=self.gaze)
+        self.client.post(reverse('locacao:consumo_remover', args=[self.loc.pk, c.pk]))
+        self.assertFalse(self.loc.consumos.filter(produto=self.gaze).exists())
+        self.assertContains(self.client.get(url), 'Total de materiais')
+
+    def test_tela_nenhum_material_libera_devolucao(self):
+        self.entrar(self.u_rec)
+        self.client.post(reverse('locacao:consumo', args=[self.loc.pk]),
+                         {f'prod_{self.luvas.pk}': '9', 'nenhum': '1'})
+        self.loc.refresh_from_db()
+        self.assertFalse(self.loc.consumos.exists())
+        self.assertIsNotNone(self.loc.consumo_registrado_em)
+
+    def test_app_medico_ve_materiais(self):
+        services.registrar_consumo(self.loc, [(self.gaze, 2)], self.u_rec)
+        self.entrar(self.u_med)
+        self.assertContains(self.client.get(reverse('areamedica:locacoes')), 'Gaze')

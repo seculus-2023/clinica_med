@@ -53,6 +53,7 @@
         {% for e in equipamentos %}<tr><td>{{ e.recurso }}</td><td class="text-end">R$ {{ e.valor|floatformat:2 }}</td></tr>{% endfor %}
         {% if loc.desconto %}<tr><td>Desconto</td><td class="text-end">− R$ {{ loc.desconto|floatformat:2 }}</td></tr>{% endif %}
         <tr class="fw-semibold"><td>Total</td><td class="text-end">R$ {{ loc.valor|floatformat:2 }}</td></tr>
+        {% if loc.valor_materiais %}<tr><td>Materiais consumidos (cobrança à parte)</td><td class="text-end">R$ {{ loc.valor_materiais|floatformat:2 }}</td></tr>{% endif %}
         {% if loc.multa %}<tr class="text-danger"><td>Multa de cancelamento</td><td class="text-end">R$ {{ loc.multa|floatformat:2 }}</td></tr>{% endif %}
       </tbody></table>
       {% for lan in lancamentos %}
@@ -67,6 +68,45 @@
     {% else %}
       {% include "locacao/_checklist.html" with titulo="Checklist de preparo (antes de entregar)" itens=preparo aberto=preparo_aberto concluido=preparo_ok pendentes=preparo_pend vazio="Sem itens." %}
       {% include "locacao/_checklist.html" with titulo="Checklist de devolução (depois do uso)" itens=devolucao aberto=devolucao_aberta concluido=devolucao_ok pendentes=devolucao_pend vazio="Sem itens." %}
+      {% if loc.status == 'em_uso' or loc.status == 'concluida' or consumos %}
+      <div class="card mb-3"><div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h6 mb-0"><i class="bi bi-box-seam"></i> Materiais consumidos</h2>
+          {% if loc.consumo_registrado_em %}<span class="badge text-bg-success">Informado</span>{% elif loc.exige_consumo %}<span class="badge text-bg-warning">Informar antes da devolução</span>{% endif %}
+        </div>
+        {% if consumos %}
+        <table class="table table-sm align-middle small mb-2">
+          <thead><tr><th>Material</th><th class="text-end">Qtd.</th><th class="text-end">Inclusa</th><th class="text-end">Unit.</th><th class="text-end">Cobrado</th><th></th></tr></thead>
+          <tbody>{% for c in consumos %}<tr>
+            <td>{{ c.produto.nome }}</td><td class="text-end">{{ c.quantidade|floatformat:"-2" }} {{ c.produto.unidade }}</td>
+            <td class="text-end">{{ c.inclusa|floatformat:"-2" }}</td><td class="text-end">R$ {{ c.valor_unitario|floatformat:2 }}</td>
+            <td class="text-end">R$ {{ c.valor|floatformat:2 }}</td>
+            <td class="text-end">{% if consumo_aberto and pode_editar %}<form method="post" action="{% url 'locacao:consumo_remover' loc.pk c.pk %}" onsubmit="return confirm('Remover e devolver ao estoque?')">{% csrf_token %}<button class="btn btn-sm btn-light" title="Remover e devolver ao estoque" aria-label="Remover {{ c.produto.nome }}"><i class="bi bi-x-lg"></i></button></form>{% endif %}</td>
+          </tr>{% endfor %}</tbody>
+          <tfoot><tr class="fw-semibold"><td colspan="4">Total de materiais</td><td class="text-end">R$ {{ loc.valor_materiais|floatformat:2 }}</td><td></td></tr></tfoot>
+        </table>
+        {% elif loc.consumo_registrado_em %}<div class="small text-muted mb-2">Nenhum material consumido.</div>{% endif %}
+        {% if consumo_aberto and pode_editar %}
+        <form method="post" action="{% url 'locacao:consumo' loc.pk %}" class="border-top pt-2">{% csrf_token %}
+          <div class="small text-muted mb-2">Informe o que foi usado. Sai do estoque e é cobrado do profissional (descontada a quantidade inclusa no aluguel).</div>
+          <div class="row g-2">
+            {% for p in previstos %}
+            <div class="col-sm-6"><label class="form-label small mb-0" for="prod_{{ p.produto.pk }}">{{ p.produto.nome }} <span class="text-muted">(previsto {{ p.quantidade|floatformat:"-2" }}{% if p.inclusa %}, {{ p.inclusa|floatformat:"-2" }} incluso{% endif %} · saldo {{ p.produto.saldo|floatformat:"-2" }})</span></label>
+              <input id="prod_{{ p.produto.pk }}" name="prod_{{ p.produto.pk }}" class="form-control form-control-sm" inputmode="decimal" placeholder="0"></div>
+            {% endfor %}
+            <div class="col-sm-8"><label class="form-label small mb-0" for="produto_extra">Outro material do estoque</label>
+              <select id="produto_extra" name="produto_extra" class="form-select form-select-sm"><option value="">—</option>{% for p in produtos %}<option value="{{ p.pk }}">{{ p.nome }} ({{ p.unidade }})</option>{% endfor %}</select></div>
+            <div class="col-sm-4"><label class="form-label small mb-0" for="qtd_extra">Qtd.</label>
+              <input id="qtd_extra" name="qtd_extra" class="form-control form-control-sm" inputmode="decimal" placeholder="0"></div>
+          </div>
+          <div class="d-flex gap-2 mt-2">
+            <button class="btn btn-sm btn-primary"><i class="bi bi-box-arrow-up"></i> Registrar consumo</button>
+            {% if not loc.consumo_registrado_em %}<button class="btn btn-sm btn-light border" name="nenhum" value="1">Nenhum material consumido</button>{% endif %}
+          </div>
+        </form>
+        {% endif %}
+      </div></div>
+      {% endif %}
     {% endif %}
   </div>
 </div>

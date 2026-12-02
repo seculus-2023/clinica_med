@@ -24,6 +24,9 @@ class Produto(ClinicaModel):
                                       editable=False)
     saldo = models.DecimalField(max_digits=12, decimal_places=2, default=0, editable=False)
     localizacao = models.CharField('Localização', max_length=80, blank=True)
+    preco_cobranca = models.DecimalField(
+        'Preço cobrado de profissionais (R$/un)', max_digits=12, decimal_places=2, null=True, blank=True,
+        help_text='Usado ao cobrar materiais consumidos no aluguel de salas. Vazio = custo médio + acréscimo da sala.')
     ativo = models.BooleanField(default=True)
 
     class Meta:

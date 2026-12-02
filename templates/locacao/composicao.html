@@ -13,20 +13,21 @@
   {{ fs.management_form }}
   {% if fs.non_form_errors %}<div class="alert alert-danger m-3 py-2">{{ fs.non_form_errors|join:" " }}</div>{% endif %}
   <div class="table-responsive"><table class="table align-middle mb-0">
-    <thead><tr><th>Categoria</th><th>Item</th><th style="width:7rem">Qtd.</th><th>Produto do estoque (materiais)</th><th>Devolução</th><th style="width:5rem">Ordem</th><th>Excluir</th></tr></thead>
+    <thead><tr><th>Categoria</th><th>Item</th><th style="width:7rem">Qtd.</th><th>Produto do estoque (materiais)</th><th style="width:7rem" title="Consumo até esta quantidade não é cobrado">Inclusa no aluguel</th><th>Devolução</th><th style="width:5rem">Ordem</th><th>Excluir</th></tr></thead>
     <tbody>{% for f in fs %}
       <tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
         <td>{{ f.categoria }}</td>
         <td>{{ f.descricao }}{% if f.descricao.errors %}<div class="text-danger small">{{ f.descricao.errors|join:" " }}</div>{% endif %}</td>
         <td>{{ f.quantidade }}</td>
         <td>{{ f.produto }}</td>
+        <td>{{ f.quantidade_inclusa }}</td>
         <td class="text-center">{{ f.conferir_devolucao }}</td>
         <td>{{ f.ordem }}</td>
         <td class="text-center">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
       </tr>{% endfor %}</tbody>
   </table></div>
   <div class="card-footer bg-transparent d-flex justify-content-between align-items-center">
-    <span class="small text-muted">Ex.: foco cirúrgico, maca, bisturi elétrico, kit de instrumental estéril, luvas estéreis (estoque), “Sala higienizada” (preparo). Salve para abrir mais linhas.</span>
+    <span class="small text-muted">Materiais com produto do estoque são cobrados pelo consumo, acima da quantidade inclusa. Ex.: foco cirúrgico, maca, bisturi elétrico, kit de instrumental estéril, luvas estéreis (estoque), “Sala higienizada” (preparo). Salve para abrir mais linhas.</span>
     <button class="btn btn-primary"><i class="bi bi-check2"></i> Salvar</button>
   </div>
 </form>
