@@ -19,7 +19,7 @@ from agenda.services import mudar_status
 from cadastros.models import Medico
 from contas.forms import LoginForm
 from contas.models import Clinica
-from contas.permissoes import nivel_acesso, tem_permissao
+from contas.permissoes import medico_consultorio, nivel_acesso, tem_permissao
 
 DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 # status que o médico pode marcar nos próprios atendimentos
@@ -198,6 +198,10 @@ def status(request, pk):
         messages.error(request, 'Este agendamento foi cancelado.')
     else:
         mudar_status(ag, novo, origem='medico')
+        mc = medico_consultorio(request)
+        if novo == 'em_atendimento' and mc is not None and mc.pk == med.pk:
+            from consultorio.services import iniciar as iniciar_consulta
+            return redirect('consultorio:atendimento', iniciar_consulta(ag, med, request.user).pk)
         if novo == 'em_atendimento' and nivel_acesso(request, 'prontuario') == 'editar':
             return redirect('prontuario:iniciar', ag.pk)
         messages.success(request, f'{ag.paciente.nome}: {ag.get_status_display().lower()}.')

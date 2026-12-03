@@ -1,0 +1,18 @@
+<div class="documento">
+<div class="cab">
+  {% if c.logo %}<img src="{{ c.logo.url }}" alt="">{% endif %}
+  <div><h1>{{ c.nome }}</h1><div class="muted">{% if c.cnpj %}CNPJ {{ c.cnpj }} · {% endif %}{{ c.endereco }} {{ c.cidade }}{% if c.uf %}/{{ c.uf }}{% endif %}<br>{{ c.telefone }}{% if c.whatsapp %} · WhatsApp {{ c.whatsapp }}{% endif %}{% if c.email %} · {{ c.email }}{% endif %}</div></div>
+</div>
+<h2>{{ doc.titulo_exibicao }}</h2>
+{% if doc.tipo == 'receita_especial' %}<div class="especial"><b>RECEITUÁRIO DE CONTROLE ESPECIAL</b> — 1ª via: farmácia · 2ª via: paciente<br>
+  Emitente: {{ doc.medico.nome }} — {{ doc.medico.registro_completo }} · Endereço: {{ c.endereco }} {{ c.cidade }}/{{ c.uf }}</div>{% endif %}
+<div class="pac"><b>Paciente:</b> {{ doc.paciente.nome }}{% if doc.paciente.cpf %} · CPF {{ doc.paciente.cpf }}{% endif %}{% if doc.tipo == 'receita_especial' and doc.paciente.endereco %}<br><b>Endereço:</b> {{ doc.paciente.endereco }} {{ doc.paciente.numero }} {{ doc.paciente.cidade }}{% endif %}</div>
+{% for i in doc.itens.all %}<div class="item"><b>{{ forloop.counter }}. {{ i.nome }}</b>{% if i.quantidade %} ........ {{ i.quantidade }}{% endif %}{% if i.posologia %}<br>{{ i.posologia }}{% endif %}</div>{% endfor %}
+{% if doc.conteudo %}<pre>{{ doc.conteudo }}</pre>{% endif %}
+{% if doc.cid %}<p><b>CID:</b> {{ doc.cid }}</p>{% endif %}
+<p style="margin-top: 26px;">{{ c.cidade|default:"" }}{% if c.cidade %}, {% endif %}{{ doc.data|date:"d \d\e F \d\e Y" }}.</p>
+<div class="assin">{% if assinar %}<img src="{% url 'documentos:medico_assinatura' doc.medico.pk %}" alt="Assinatura" style="max-height: 70px; max-width: 260px; display: block; margin: 0 auto -6px;">{% endif %}
+  <div class="linha"></div><b>{{ doc.medico.nome }}</b><br>{{ doc.medico.registro_completo }}
+  {% if assinar %}<div class="muted" style="font-size: 10px; margin-top: 4px;">Assinado eletronicamente em {% now "d/m/Y H:i" %}</div>{% endif %}</div>
+<div class="rodape muted">Documento nº {{ doc.pk }} · Código de verificação <b>{{ doc.codigo_verificacao }}</b> · confira em {{ doc.url_verificacao }}</div>
+</div>

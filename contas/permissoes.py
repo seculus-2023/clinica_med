@@ -44,6 +44,12 @@ def mapa_permissoes(request):
     return {m: nivel_acesso(request, m) for m, _ in MODULOS}
 
 
+def medico_consultorio(request):
+    """Médico do usuário logado liberado para o Consultório (campo no cadastro do médico); senão None."""
+    med = medico_do_usuario(request)
+    return med if med is not None and med.acesso_consultorio else None
+
+
 def medico_restrito(request):
     """Retorna o Médico quando o usuário deve ver apenas a própria agenda."""
     vinculo = getattr(request, 'vinculo', None)

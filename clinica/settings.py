@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     'ouvidoria',
     'locacao',
     'farmacia',
+    'consultorio',
     'painel',
 ]
 
@@ -172,7 +173,7 @@ AUTO_LEMBRETES_INTERVALO_MIN = int(env('AUTO_LEMBRETES_INTERVALO_MIN', '10'))
 # Envio de notificações em segundo plano (thread). Desligado nos testes.
 NOTIFICACOES_ASSINCRONAS = env('NOTIFICACOES_ASSINCRONAS', '1') == '1'
 
-PWA_VERSAO = '1.1.2'
+PWA_VERSAO = '1.1.3'
 
 # ---- Venda do sistema para outras clínicas (SaaS) ----
 SAAS_ATIVO = env('SAAS_ATIVO', '0') == '1'                 # ativa planos, limites, faturas e bloqueio

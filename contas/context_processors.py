@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import Clinica, Lembrete
-from .permissoes import mapa_permissoes
+from .permissoes import mapa_permissoes, medico_consultorio
 
 
 def clinica(request):
@@ -11,6 +11,7 @@ def clinica(request):
     if not getattr(request, 'user', None) or not request.user.is_authenticated:
         return ctx
     ctx['perm'] = mapa_permissoes(request)
+    ctx['acesso_consultorio'] = medico_consultorio(request) is not None
     if request.user.is_superuser:
         ctx['minhas_clinicas'] = Clinica.objects.filter(ativa=True)
     else:

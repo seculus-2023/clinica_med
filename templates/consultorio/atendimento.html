@@ -1,0 +1,416 @@
+{% extends "base.html" %}
+{% block titulo %}Consultório - {{ p.nome }}{% endblock %}
+{% block head %}<style>
+  .cons-resumo h3 { font-size: .78rem; text-transform: uppercase; letter-spacing: .8px; color: var(--ma-muted); margin: 1rem 0 .35rem; }
+  .cons-resumo h3:first-child { margin-top: 0; }
+  .cons-resumo .txt { white-space: pre-line; font-size: .88rem; }
+  .cons-resumo details summary { cursor: pointer; font-size: .86rem; }
+  .cons-abas .nav-link { font-size: .86rem; padding: .45rem .55rem; white-space: nowrap; }
+  /* as abas do registro ficam dentro do formulário: esconde as inativas em qualquer nível */
+  .cons-conteudo .tab-pane:not(.active) { display: none; }
+  .linha-rec + .linha-rec { border-top: 1px dashed var(--ma-border); padding-top: .5rem; }
+  .barra-acoes { position: sticky; bottom: 0; z-index: 5; background: rgba(255,255,255,.95); backdrop-filter: blur(6px);
+    border-top: 1px solid var(--ma-border); padding: .6rem 0; margin-top: 1rem; }
+  .exames-grupo { break-inside: avoid; }
+</style>{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-clipboard2-pulse"></i>Atendimento</h1>
+    <p>{% if ag %}{{ ag.inicio|date:"d/m/Y H:i" }} · {{ ag.tipo }}{% else %}Atendimento sem agendamento · {{ a.data|date:"d/m/Y H:i" }}{% endif %}
+      {% if a.finalizado %} · <span class="text-success fw-semibold"><i class="bi bi-pen"></i> assinado em {{ a.finalizado_em|date:"d/m/Y H:i" }}</span>{% else %} · <span class="text-primary">em andamento</span>{% endif %}</p></div>
+  <a href="{% url 'consultorio:fila' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Pacientes do dia</a>
+</div>
+{% include "prontuario/_cabecalho.html" %}
+{% if ag.teleconsulta and not a.finalizado %}{% include "prontuario/_teleconsulta.html" %}{% endif %}
+
+<div class="row g-3">
+  {# ------------------------------------------------ resumo clínico #}
+  <div class="col-xl-3 order-2 order-xl-1">
+    <div class="card cons-resumo"><div class="card-body">
+      <h3>Alergias</h3>
+      <div class="txt {% if hist.alergias or p.alergias %}text-danger fw-semibold{% else %}text-muted{% endif %}">{{ hist.alergias|default:p.alergias|default:"Nenhuma registrada" }}</div>
+      {% if hist.doencas_cronicas %}<h3>Comorbidades</h3><div class="txt">{{ hist.doencas_cronicas }}</div>{% endif %}
+      {% if hist.medicamentos_uso %}<h3>Medicamentos em uso</h3><div class="txt">{{ hist.medicamentos_uso }}</div>{% endif %}
+      {% if ultimo_vital %}<h3>Últimos sinais ({{ ultimo_vital.data|date:"d/m/y" }})</h3>
+        <div class="small">{% if ultimo_vital.pa %}PA {{ ultimo_vital.pa }} · {% endif %}{% if ultimo_vital.fc %}FC {{ ultimo_vital.fc }} · {% endif %}{% if ultimo_vital.peso %}{{ ultimo_vital.peso }} kg · {% endif %}{% if ultimo_vital.imc %}IMC {{ ultimo_vital.imc }}{% endif %}{% if ultimo_vital.glicemia %} · Glic. {{ ultimo_vital.glicemia }}{% endif %}</div>{% endif %}
+      <h3>Consultas anteriores</h3>
+      {% for x in anteriores %}
+        <details class="mb-1"><summary>{{ x.data|date:"d/m/y" }} · {{ x.medico.nome|truncatechars:22 }}{% if x.cid_principal %} · <b>{{ x.cid_principal.codigo }}</b>{% endif %}</summary>
+          <div class="small ps-2 border-start mt-1">
+            {% if x.queixa_principal %}<div><b>Queixa:</b> {{ x.queixa_principal|truncatechars:200 }}</div>{% endif %}
+            {% if x.hipotese_diagnostica %}<div><b>Avaliação:</b> {{ x.hipotese_diagnostica|truncatechars:200 }}</div>{% endif %}
+            {% if x.conduta %}<div><b>Conduta:</b> {{ x.conduta|truncatechars:240 }}</div>{% endif %}
+          </div></details>
+      {% empty %}<div class="small text-muted">Primeira consulta.</div>{% endfor %}
+      {% if receitas_anteriores %}<h3>Receitas anteriores</h3>
+        {% for r in receitas_anteriores %}<div class="small mb-2">
+          <div class="d-flex justify-content-between"><span>{{ r.data|date:"d/m/y" }}{% if r.tipo == 'receita_especial' %} <span class="badge text-bg-danger">especial</span>{% endif %}</span>
+            <a href="?repetir={{ r.pk }}&aba=receita" title="Copiar os itens para a nova receita"><i class="bi bi-arrow-repeat"></i> Repetir</a></div>
+          <div class="text-muted">{% for i in r.itens.all %}{{ i.nome|truncatechars:40 }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>
+        </div>{% endfor %}{% endif %}
+    </div></div>
+  </div>
+
+  {# ------------------------------------------------ área de trabalho #}
+  <div class="col-xl-9 order-1 order-xl-2">
+    <ul class="nav nav-tabs cons-abas flex-nowrap overflow-auto mb-3" role="tablist">
+      {% if a.finalizado %}
+      <li class="nav-item"><button class="nav-link {% if aba == 'registro' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-registro" data-aba="registro" type="button"><i class="bi bi-journal-text"></i> Registro</button></li>
+      {% else %}
+      <li class="nav-item"><button class="nav-link {% if aba == 'anamnese' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-anamnese" data-aba="anamnese" type="button">Anamnese</button></li>
+      <li class="nav-item"><button class="nav-link {% if aba == 'exame' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-exame" data-aba="exame" type="button">Exame físico</button></li>
+      <li class="nav-item"><button class="nav-link {% if aba == 'conduta' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-conduta" data-aba="conduta" type="button">Diagnóstico</button></li>
+      {% endif %}
+      <li class="nav-item"><button class="nav-link {% if aba == 'receita' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-receita" data-aba="receita" type="button">Receita</button></li>
+      <li class="nav-item"><button class="nav-link {% if aba == 'atestado' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-atestado" data-aba="atestado" type="button">Atestado</button></li>
+      <li class="nav-item"><button class="nav-link {% if aba == 'exames' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-exames" data-aba="exames" type="button">Exames</button></li>
+      <li class="nav-item"><button class="nav-link {% if aba == 'outros' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-outros" data-aba="outros" type="button">Encaminhar / outros</button></li>
+      <li class="nav-item"><button class="nav-link {% if aba == 'documentos' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-documentos" data-aba="documentos" type="button">Documentos <span class="badge text-bg-secondary">{{ docs|length }}</span></button></li>
+    </ul>
+
+    <div class="tab-content cons-conteudo">
+    {% if a.finalizado %}
+      {# ---------- registro assinado (somente leitura) #}
+      <div class="tab-pane fade {% if aba == 'registro' %}show active{% endif %}" id="aba-registro">
+        <div class="card"><div class="card-body small">
+          {% if a.queixa_principal %}<p><b>Queixa principal:</b> {{ a.queixa_principal|linebreaksbr }}</p>{% endif %}
+          {% if a.hda %}<p><b>HDA:</b> {{ a.hda|linebreaksbr }}</p>{% endif %}
+          {% if a.tem_sinais_vitais %}<p><b>Sinais vitais:</b> {% if a.pa %}PA {{ a.pa }} · {% endif %}{% if a.fc %}FC {{ a.fc }} · {% endif %}{% if a.fr %}FR {{ a.fr }} · {% endif %}{% if a.temperatura %}T {{ a.temperatura }} °C · {% endif %}{% if a.spo2 %}SpO₂ {{ a.spo2 }}% · {% endif %}{% if a.peso %}{{ a.peso }} kg · {% endif %}{% if a.imc %}IMC {{ a.imc }}{% endif %}</p>{% endif %}
+          {% if a.exame_fisico %}<p><b>Exame físico:</b> {{ a.exame_fisico|linebreaksbr }}</p>{% endif %}
+          {% if a.cid_principal %}<p><b>CID:</b> {{ a.cid_principal }}</p>{% endif %}
+          {% if a.hipotese_diagnostica %}<p><b>Avaliação:</b> {{ a.hipotese_diagnostica|linebreaksbr }}</p>{% endif %}
+          {% if a.conduta %}<p><b>Conduta:</b> {{ a.conduta|linebreaksbr }}</p>{% endif %}
+          {% if a.orientacoes %}<p><b>Orientações:</b> {{ a.orientacoes|linebreaksbr }}</p>{% endif %}
+          {% if a.retorno_em %}<p><b>Retorno sugerido:</b> {{ a.retorno_em|date:"d/m/Y" }}</p>{% endif %}
+          <p class="text-muted mb-0">Registro assinado: complementos só por adendo, no prontuário do paciente.</p>
+        </div></div>
+      </div>
+    {% else %}
+      {# ---------- registro da consulta (um único formulário para as três abas) #}
+      <form method="post" id="formSoap" novalidate>{% csrf_token %}
+        <input type="hidden" name="aba" value="{{ aba }}" id="campoAba">
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+        <div class="tab-pane fade {% if aba == 'anamnese' %}show active{% endif %}" id="aba-anamnese">
+          <div class="card"><div class="card-body"><div class="row g-3">
+            {% include "_campo.html" with f=form.tipo col="col-md-4" %}
+            {% include "_campo.html" with f=form.modelo col="col-md-4" %}
+            {% include "_campo.html" with f=form.queixa_principal col="col-12" %}
+            {% include "_campo.html" with f=form.hda col="col-12" %}
+            {% include "_campo.html" with f=form.revisao_sistemas col="col-12" %}
+            {% for f in form.campos_S %}{% include "_campo.html" with col="col-md-6" %}{% endfor %}
+          </div></div></div>
+        </div>
+        <div class="tab-pane fade {% if aba == 'exame' %}show active{% endif %}" id="aba-exame">
+          <div class="card"><div class="card-body"><div class="row g-3">
+            {% include "_campo.html" with f=form.pa_sistolica col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.pa_diastolica col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.fc col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.fr col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.temperatura col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.spo2 col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.glicemia col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.dor col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.peso col="col-6 col-md-3" %}
+            {% include "_campo.html" with f=form.altura col="col-6 col-md-3" %}
+            <div class="col-6 col-md-3"><label class="form-label" for="imc">IMC</label><input class="form-control" id="imc" readonly tabindex="-1"></div>
+            {% for f in form.campos_O %}{% include "_campo.html" with col="col-md-6" %}{% endfor %}
+            {% include "_campo.html" with f=form.exame_fisico col="col-12" %}
+          </div></div></div>
+        </div>
+        <div class="tab-pane fade {% if aba == 'conduta' %}show active{% endif %}" id="aba-conduta">
+          <div class="card"><div class="card-body"><div class="row g-3">
+            {% include "_campo.html" with f=form.cid_principal col="col-md-6" %}
+            <div class="col-md-6">
+              <label class="form-label">CIDs secundários</label>
+              <div class="autocomplete position-relative" data-autocomplete="{% url 'cadastros:api_cid' %}" data-modo="id" id="acCidSec">
+                <input type="hidden" data-ac-valor><input type="text" class="form-control" placeholder="Buscar CID para adicionar..." autocomplete="off" data-ac-texto>
+                <div class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 280px; overflow-y: auto;" data-ac-lista></div>
+              </div>
+              <div id="cidsSec" class="d-flex flex-wrap gap-1 mt-2">
+                {% for c in cids_sel %}<span class="badge text-bg-light border" data-id="{{ c.pk }}">{{ c.codigo }} {{ c.nome|truncatechars:40 }} <a href="#" class="text-danger ms-1" data-remover>&times;</a><input type="hidden" name="cids_secundarios" value="{{ c.pk }}"></span>{% endfor %}
+              </div>
+            </div>
+            {% for f in form.campos_A %}{% include "_campo.html" with col="col-md-6" %}{% endfor %}
+            {% include "_campo.html" with f=form.hipotese_diagnostica col="col-12" %}
+            {% include "_campo.html" with f=form.conduta col="col-12" %}
+            {% include "_campo.html" with f=form.orientacoes col="col-md-8" %}
+            {% include "_campo.html" with f=form.retorno_em col="col-md-4" %}
+            {% for f in form.campos_P %}{% include "_campo.html" with col="col-md-6" %}{% endfor %}
+            {% include "_campo.html" with f=form.exames_solicitados col="col-12" %}
+            {% include "_campo.html" with f=form.anotacoes_privadas col="col-12" %}
+          </div></div></div>
+        </div>
+      </form>
+    {% endif %}
+
+      {# ---------- receita #}
+      <div class="tab-pane fade {% if aba == 'receita' %}show active{% endif %}" id="aba-receita">
+        <div id="alertaAlergia" class="alert alert-danger d-none py-2"><i class="bi bi-exclamation-triangle-fill"></i> <b>Alergias registradas:</b> <span></span></div>
+        <div id="alertaInteracoes" class="alert alert-warning d-none small"></div>
+        <form method="post" action="{% url 'consultorio:emitir' a.pk 'receita' %}" data-doc-form>{% csrf_token %}
+          <div class="card"><div class="card-body">
+            <div id="linhasReceita">
+              {% for l in linhas %}{% include "consultorio/_linha_receita.html" %}{% endfor %}
+            </div>
+            <template id="tplLinha">{% include "consultorio/_linha_receita.html" with l=None %}</template>
+            <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="addLinha"><i class="bi bi-plus"></i> Adicionar medicamento</button>
+            <div class="mt-3"><label class="form-label" for="orientRec">Orientações na receita (opcional)</label>
+              <textarea class="form-control" rows="2" name="orientacoes" id="orientRec" placeholder="Ex.: tomar após as refeições; retornar se febre persistir."></textarea></div>
+            <div class="form-text"><i class="bi bi-shield-lock"></i> Medicamentos do cadastro marcados como controlados saem automaticamente num <b>receituário de controle especial</b> separado. Digite em texto livre o que não estiver no cadastro.</div>
+          </div></div>
+          <div class="d-flex gap-2 justify-content-end mt-2">
+            <button class="btn btn-outline-primary"><i class="bi bi-check2"></i> Emitir receita</button>
+            <button class="btn btn-primary" name="imprimir" value="1"><i class="bi bi-printer"></i> Emitir e imprimir</button>
+          </div>
+        </form>
+      </div>
+
+      {# ---------- atestado e declaração #}
+      <div class="tab-pane fade {% if aba == 'atestado' %}show active{% endif %}" id="aba-atestado">
+        <div class="row g-3">
+          <div class="col-lg-7"><form method="post" action="{% url 'consultorio:emitir' a.pk 'atestado' %}" data-doc-form class="card h-100">{% csrf_token %}
+            <div class="card-header fw-semibold">Atestado médico (afastamento)</div>
+            <div class="card-body"><div class="row g-3">
+              <div class="col-4"><label class="form-label" for="atDias">Dias <span class="text-danger">*</span></label><input type="number" min="1" max="365" name="dias" id="atDias" class="form-control" value="1"></div>
+              <div class="col-8"><label class="form-label" for="atIni">A partir de</label><input type="date" name="inicio" id="atIni" class="form-control" value="{{ hoje|date:'Y-m-d' }}"></div>
+              <div class="col-md-6"><label class="form-label">CID</label>
+                <div class="autocomplete position-relative" data-autocomplete="{% url 'cadastros:api_cid' %}" data-modo="texto">
+                  <input type="hidden" name="cid" value="{{ cid_atual }}" data-ac-valor><input type="text" class="form-control" value="{{ cid_atual }}" autocomplete="off" data-ac-texto placeholder="Buscar CID">
+                  <div class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 280px; overflow-y: auto;" data-ac-lista></div></div></div>
+              <div class="col-md-6"><div class="form-check mt-md-4 pt-md-2"><input class="form-check-input" type="checkbox" name="incluir_cid" value="1" id="atCid"><label class="form-check-label" for="atCid">O paciente autorizou incluir o CID</label></div></div>
+              {% if modelos.atestado %}<div class="col-12"><label class="form-label" for="atMod">Modelo</label><select name="modelo" id="atMod" class="form-select"><option value="">Texto padrão</option>{% for m in modelos.atestado %}<option value="{{ m.pk }}">{{ m.nome }}</option>{% endfor %}</select></div>{% endif %}
+              <div class="col-12"><label class="form-label" for="atTxt">Texto (opcional)</label><textarea name="texto" id="atTxt" rows="3" class="form-control" placeholder="Em branco: texto padrão com nome, CPF, dias e período."></textarea></div>
+            </div></div>
+            <div class="card-footer d-flex gap-2 justify-content-end">
+              <button class="btn btn-outline-primary">Emitir</button><button class="btn btn-primary" name="imprimir" value="1"><i class="bi bi-printer"></i> Emitir e imprimir</button></div>
+          </form></div>
+          <div class="col-lg-5"><form method="post" action="{% url 'consultorio:emitir' a.pk 'declaracao' %}" data-doc-form class="card h-100">{% csrf_token %}
+            <div class="card-header fw-semibold">Declaração de comparecimento</div>
+            <div class="card-body">
+              <p class="small text-muted">Com a data e o horário da consulta{% if ag %} ({{ ag.inicio|time:"H:i" }} até o horário da emissão){% endif %}, sem diagnóstico.</p>
+              <label class="form-label" for="decAc">Acompanhante (opcional)</label><input name="acompanhante" id="decAc" class="form-control" placeholder="Nome e documento do acompanhante">
+            </div>
+            <div class="card-footer d-flex gap-2 justify-content-end">
+              <button class="btn btn-outline-primary">Emitir</button><button class="btn btn-primary" name="imprimir" value="1"><i class="bi bi-printer"></i> Emitir e imprimir</button></div>
+          </form></div>
+        </div>
+      </div>
+
+      {# ---------- pedido de exames #}
+      <div class="tab-pane fade {% if aba == 'exames' %}show active{% endif %}" id="aba-exames">
+        <form method="post" action="{% url 'consultorio:emitir' a.pk 'exames' %}" data-doc-form>{% csrf_token %}
+          <div class="card"><div class="card-body">
+            {% if exames_catalogo %}
+            <input type="search" class="form-control form-control-sm mb-2" placeholder="Filtrar exames..." id="filtroExames" style="max-width: 280px;">
+            <div style="columns: 3 220px;" id="listaExames">
+              {% for grupo, lista in exames_catalogo %}<div class="exames-grupo mb-2"><div class="fw-semibold small text-muted">{{ grupo }}</div>
+                {% for e in lista %}<div class="form-check"><input class="form-check-input" type="checkbox" name="exame" value="{{ e.nome }}" id="ex{{ e.pk }}"><label class="form-check-label small" for="ex{{ e.pk }}">{{ e.nome }}</label></div>{% endfor %}</div>{% endfor %}
+            </div>
+            {% else %}<p class="small text-muted">Cadastre o catálogo em <b>Prontuário e documentos › Catálogo de exames</b> para marcar os exames com um clique.</p>{% endif %}
+            <div class="row g-3 mt-1">
+              <div class="col-md-6"><label class="form-label" for="exOut">Outros exames (um por linha)</label><textarea name="outros" id="exOut" rows="3" class="form-control" placeholder="Ex.: Ultrassonografia de abdome total&#10;Raio-X de tórax PA e perfil"></textarea></div>
+              <div class="col-md-6"><label class="form-label" for="exInd">Indicação clínica</label><textarea name="indicacao" id="exInd" rows="3" class="form-control"></textarea></div>
+              <div class="col-md-4"><label class="form-label" for="exCid">CID</label><input name="cid" id="exCid" class="form-control" value="{{ cid_atual }}"></div>
+            </div>
+          </div></div>
+          <div class="d-flex gap-2 justify-content-end mt-2">
+            <button class="btn btn-outline-primary">Emitir pedido</button><button class="btn btn-primary" name="imprimir" value="1"><i class="bi bi-printer"></i> Emitir e imprimir</button></div>
+        </form>
+      </div>
+
+      {# ---------- encaminhamento e outros #}
+      <div class="tab-pane fade {% if aba == 'outros' %}show active{% endif %}" id="aba-outros">
+        <div class="row g-3">
+          <div class="col-lg-6"><form method="post" action="{% url 'consultorio:emitir' a.pk 'encaminhamento' %}" data-doc-form class="card h-100">{% csrf_token %}
+            <div class="card-header fw-semibold">Encaminhamento</div>
+            <div class="card-body"><div class="row g-3">
+              <div class="col-md-8"><label class="form-label" for="encDest">Para <span class="text-danger">*</span></label><input name="destino" id="encDest" class="form-control" list="listaEsp" placeholder="Especialidade ou profissional">
+                <datalist id="listaEsp">{% for e in especialidades %}<option value="{{ e.nome }}">{% endfor %}</datalist></div>
+              <div class="col-md-4"><label class="form-label" for="encPri">Prioridade</label><select name="prioridade" id="encPri" class="form-select"><option value="eletivo">Eletivo</option><option value="urgente">Urgente</option></select></div>
+              <div class="col-12"><label class="form-label" for="encMot">Motivo / resumo clínico <span class="text-danger">*</span></label><textarea name="motivo" id="encMot" rows="4" class="form-control"></textarea></div>
+              <div class="col-md-4"><label class="form-label" for="encCid">CID</label><input name="cid" id="encCid" class="form-control" value="{{ cid_atual }}"></div>
+            </div></div>
+            <div class="card-footer d-flex gap-2 justify-content-end">
+              <button class="btn btn-outline-primary">Emitir</button><button class="btn btn-primary" name="imprimir" value="1"><i class="bi bi-printer"></i> Emitir e imprimir</button></div>
+          </form></div>
+          <div class="col-lg-6"><form method="post" action="{% url 'consultorio:emitir' a.pk 'laudo' %}" data-doc-form class="card h-100" id="formLivre">{% csrf_token %}
+            <div class="card-header fw-semibold">Laudo, orientações ou outro documento</div>
+            <div class="card-body"><div class="row g-3">
+              <div class="col-md-5"><label class="form-label" for="livTipo">Tipo</label><select id="livTipo" class="form-select">
+                <option value="laudo">Laudo / relatório</option><option value="orientacoes">Orientações ao paciente</option><option value="outro">Outro documento</option></select></div>
+              <div class="col-md-7"><label class="form-label" for="livMod">Modelo</label><select name="modelo" id="livMod" class="form-select"><option value="">Sem modelo</option>
+                {% for t, lista in modelos.items %}{% if t == 'laudo' or t == 'orientacoes' or t == 'outro' %}{% for m in lista %}<option value="{{ m.pk }}" data-tipo="{{ t }}">{{ m.nome }}</option>{% endfor %}{% endif %}{% endfor %}</select></div>
+              <div class="col-12"><label class="form-label" for="livTit">Título</label><input name="titulo" id="livTit" class="form-control"></div>
+              <div class="col-12"><label class="form-label" for="livTxt">Texto</label><textarea name="texto" id="livTxt" rows="5" class="form-control" placeholder="Em branco com um modelo escolhido: usa o texto do modelo."></textarea></div>
+            </div></div>
+            <div class="card-footer d-flex gap-2 justify-content-end">
+              <button class="btn btn-outline-primary">Emitir</button><button class="btn btn-primary" name="imprimir" value="1"><i class="bi bi-printer"></i> Emitir e imprimir</button></div>
+          </form></div>
+        </div>
+      </div>
+
+      {# ---------- documentos emitidos #}
+      <div class="tab-pane fade {% if aba == 'documentos' %}show active{% endif %}" id="aba-documentos">
+        <div class="card">
+          <div class="card-header d-flex justify-content-between align-items-center"><span>Documentos deste atendimento</span>
+            {% if docs %}<a href="{% url 'consultorio:imprimir' a.pk %}" target="_blank" rel="noopener" class="btn btn-sm btn-primary"><i class="bi bi-printer"></i> Imprimir todos</a>{% endif %}</div>
+          <div class="list-group list-group-flush">
+            {% for d in docs %}
+            <div class="list-group-item d-flex flex-wrap gap-2 align-items-center">
+              <div class="me-auto"><span class="fw-semibold">{{ d.titulo_exibicao }}</span>
+                {% if d.tipo == 'receita_especial' %}<span class="badge text-bg-danger">Controle especial</span>{% endif %}
+                <span class="small text-muted">· {{ d.data|time:"H:i" }}</span>
+                <div class="small text-muted">{% if d.tem_itens %}{% for i in d.itens.all %}{{ i.nome }}{% if not forloop.last %}; {% endif %}{% endfor %}{% else %}{{ d.conteudo|truncatechars:110 }}{% endif %}</div></div>
+              <a href="{% url 'consultorio:imprimir' a.pk %}?docs={{ d.pk }}" target="_blank" rel="noopener" class="btn btn-sm btn-light border"><i class="bi bi-printer"></i> Imprimir</a>
+              {% if not a.finalizado %}<form method="post" action="{% url 'consultorio:excluir' a.pk d.pk %}" data-confirm="Excluir este documento?">{% csrf_token %}<button class="btn btn-sm btn-light border text-danger" aria-label="Excluir"><i class="bi bi-trash"></i></button></form>{% endif %}
+            </div>
+            {% empty %}<div class="vazio">Nenhum documento emitido neste atendimento.</div>{% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% if not a.finalizado %}
+    <div class="barra-acoes d-flex flex-wrap gap-2 align-items-center">
+      <span class="small text-muted me-auto" id="statusSalvo"><i class="bi bi-cloud-check"></i> Salvo automaticamente a cada minuto.</span>
+      <button type="button" class="btn btn-outline-primary" id="btnSalvar"><i class="bi bi-save"></i> Salvar</button>
+      <button class="btn btn-success" form="formSoap" name="finalizar" value="1" id="btnFinalizar"
+              onclick="return confirm('Finalizar e assinar o atendimento? O registro não poderá mais ser alterado (só adendos). Os documentos continuam podendo ser emitidos.')"><i class="bi bi-pen"></i> Finalizar atendimento</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  // ---------- abas: lembra a aba atual (na URL e no formulário) ----------
+  var campoAba = document.getElementById('campoAba');
+  document.querySelectorAll('.cons-abas [data-aba]').forEach(function (b) {
+    b.addEventListener('shown.bs.tab', function () {
+      if (campoAba) campoAba.value = b.dataset.aba;
+      var u = new URL(location.href); u.searchParams.set('aba', b.dataset.aba); u.searchParams.delete('repetir');
+      history.replaceState(null, '', u);
+    });
+  });
+
+  // ---------- registro da consulta: IMC, CIDs, modelo, salvamento automático ----------
+  var form = document.getElementById('formSoap'), sujo = false, status = document.getElementById('statusSalvo');
+  function salvar() {
+    if (!form) return Promise.resolve(true);
+    status.innerHTML = '<i class="bi bi-arrow-repeat"></i> Salvando...';
+    return fetch(location.pathname, { method: 'POST', body: new FormData(form), credentials: 'same-origin',
+                                      headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) {
+        if (r.ok) { sujo = false; status.innerHTML = '<i class="bi bi-cloud-check text-success"></i> Salvo às ' + r.d.hora; return true; }
+        status.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Não foi salvo: confira os campos (' +
+          Object.keys(r.d.erros || {}).join(', ') + ').</span>';
+        return false;
+      })
+      .catch(function () { status.innerHTML = '<span class="text-danger"><i class="bi bi-wifi-off"></i> Sem conexão: não foi salvo.</span>'; return false; });
+  }
+  if (form) {
+    form.addEventListener('input', function () { sujo = true; });
+    form.addEventListener('change', function () { sujo = true; });
+    form.addEventListener('submit', function () { sujo = false; });
+    document.getElementById('btnSalvar').addEventListener('click', salvar);
+    setInterval(function () { if (sujo) salvar(); }, 60000);
+    window.addEventListener('beforeunload', function (e) { if (sujo) { e.preventDefault(); e.returnValue = ''; } });
+
+    var peso = document.getElementById('id_peso'), alt = document.getElementById('id_altura'), imc = document.getElementById('imc');
+    function calc() { var p = parseFloat((peso.value || '').replace(',', '.')), a = parseFloat(alt.value) / 100; imc.value = p && a ? (p / (a * a)).toFixed(1) : ''; }
+    peso.addEventListener('input', calc); alt.addEventListener('input', calc); calc();
+
+    var sel = document.getElementById('id_modelo');
+    if (sel) sel.addEventListener('change', function () {
+      salvar().then(function () { var u = new URL(location.href); u.searchParams.set('modelo', sel.value || '0'); location.href = u.toString(); });
+    });
+    var lista = document.getElementById('cidsSec');
+    document.getElementById('acCidSec').addEventListener('ac:selecionado', function (e) {
+      var it = e.detail; if (lista.querySelector('[data-id="' + it.id + '"]')) return;
+      var s = document.createElement('span'); s.className = 'badge text-bg-light border'; s.dataset.id = it.id; s.textContent = it.texto.slice(0, 50) + ' ';
+      var x = document.createElement('a'); x.href = '#'; x.className = 'text-danger ms-1'; x.dataset.remover = '1'; x.innerHTML = '&times;';
+      var h = document.createElement('input'); h.type = 'hidden'; h.name = 'cids_secundarios'; h.value = it.id;
+      s.appendChild(x); s.appendChild(h); lista.appendChild(s); this.querySelector('[data-ac-texto]').value = ''; sujo = true;
+    });
+    lista.addEventListener('click', function (e) { if (e.target.dataset.remover) { e.preventDefault(); e.target.parentNode.remove(); sujo = true; } });
+  }
+
+  // ---------- documentos: salva o registro antes de emitir ----------
+  document.querySelectorAll('[data-doc-form]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (!sujo) return;
+      e.preventDefault();
+      if (e.submitter && e.submitter.name) {
+        var h = document.createElement('input'); h.type = 'hidden'; h.name = e.submitter.name; h.value = e.submitter.value; f.appendChild(h);
+      }
+      salvar().then(function () { sujo = false; f.submit(); });
+    });
+  });
+
+  // ---------- receita: linhas, posologia padrão, alergias e interações ----------
+  var linhas = document.getElementById('linhasReceita');
+  document.getElementById('addLinha').addEventListener('click', function () {
+    var div = document.createElement('div'); div.innerHTML = document.getElementById('tplLinha').innerHTML;
+    var el = div.firstElementChild; linhas.appendChild(el); iniciarAutocomplete(el); el.querySelector('[data-ac-texto]').focus();
+  });
+  linhas.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-remover-linha]'); if (!b) return;
+    var l = b.closest('.linha-rec');
+    if (linhas.querySelectorAll('.linha-rec').length > 1) { l.remove(); } else { l.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
+    verificar();
+  });
+  linhas.addEventListener('ac:selecionado', function (e) {
+    var l = e.target.closest('.linha-rec'), pos = l.querySelector('[name="posologia"]');
+    if (pos && !pos.value && e.detail.posologia) pos.value = e.detail.posologia;
+    l.querySelector('[data-controlado]').classList.toggle('d-none', (e.detail.extra || '').indexOf('CONTROLADO') < 0);
+    verificar();
+  });
+  var alerta = document.getElementById('alertaAlergia'), caixa = document.getElementById('alertaInteracoes'), timer = null;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+  function verificar() { clearTimeout(timer); timer = setTimeout(checar, 400); }
+  function checar() {
+    var p = new URLSearchParams(); p.append('paciente', '{{ p.pk }}');
+    linhas.querySelectorAll('.linha-rec').forEach(function (l) {
+      var id = l.querySelector('[name="med_id"]').value, tx = l.querySelector('[name="med_txt"]').value;
+      if (id) p.append('med', id); else if (tx) p.append('txt', tx);
+    });
+    fetch('{% url "cadastros:api_verificar_prescricao" %}?' + p, { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (d.alergias) {
+          var c = d.conflitos_alergia.map(function (x) { return x.item + ' (' + x.alergia + ')'; });
+          alerta.querySelector('span').textContent = d.alergias + (c.length ? ' — POSSÍVEL CONFLITO COM: ' + c.join(', ') : '');
+          alerta.classList.remove('d-none'); alerta.classList.toggle('alert-warning', !c.length); alerta.classList.toggle('alert-danger', !!c.length);
+        } else { alerta.classList.add('d-none'); }
+        if (d.interacoes.length) {
+          var cor = { contraindicada: 'danger', grave: 'danger', moderada: 'warning', leve: 'info' };
+          caixa.innerHTML = '<div class="fw-bold mb-1"><i class="bi bi-exclamation-diamond-fill"></i> Interações medicamentosas</div>' +
+            d.interacoes.map(function (i) {
+              return '<div class="mb-1"><span class="badge text-bg-' + (cor[i.gravidade] || 'secondary') + '">' + esc(i.gravidade_txt) + '</span> <b>' +
+                esc(i.a) + '</b> × <b>' + esc(i.b) + '</b>: ' + esc(i.efeito) + (i.conduta ? ' <i>Conduta: ' + esc(i.conduta) + '</i>' : '') + '</div>';
+            }).join('') + '<div class="small text-muted mt-1">Apoio à decisão — confirme em bula/compêndio oficial.</div>';
+          caixa.classList.remove('d-none');
+        } else { caixa.classList.add('d-none'); }
+      }).catch(function () {});
+  }
+  linhas.addEventListener('change', verificar); checar();
+
+  // ---------- exames: filtro ----------
+  var fe = document.getElementById('filtroExames');
+  if (fe) fe.addEventListener('input', function () {
+    var q = fe.value.toLowerCase();
+    document.querySelectorAll('#listaExames .form-check').forEach(function (c) {
+      c.classList.toggle('d-none', q && c.textContent.toLowerCase().indexOf(q) < 0);
+    });
+  });
+
+  // ---------- documento livre: o tipo define o endereço de emissão ----------
+  var livre = document.getElementById('formLivre'), tipoLivre = document.getElementById('livTipo');
+  tipoLivre.addEventListener('change', function () { livre.action = livre.action.replace(/\/emitir\/[a-z_]+\/$/, '/emitir/' + tipoLivre.value + '/'); });
+  document.getElementById('livMod').addEventListener('change', function () {
+    var op = this.selectedOptions[0]; if (op && op.dataset.tipo) { tipoLivre.value = op.dataset.tipo; tipoLivre.dispatchEvent(new Event('change')); }
+  });
+})();
+</script>
+{% endblock %}

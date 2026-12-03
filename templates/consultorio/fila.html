@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block titulo %}Consultório{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-hospital"></i>Consultório</h1><p>{{ medico.nome }}{% if medico.registro_completo %} · {{ medico.registro_completo }}{% endif %} — pacientes do dia.</p></div>
+  <form class="d-flex gap-2" method="get">
+    <div class="input-group">
+      <a class="btn btn-light border" href="?data={{ anterior|date:'Y-m-d' }}" aria-label="Dia anterior"><i class="bi bi-chevron-left"></i></a>
+      <input type="date" name="data" value="{{ data|date:'Y-m-d' }}" class="form-control" onchange="this.form.submit()" aria-label="Data">
+      <a class="btn btn-light border" href="?data={{ seguinte|date:'Y-m-d' }}" aria-label="Próximo dia"><i class="bi bi-chevron-right"></i></a>
+    </div>
+    {% if data != hoje %}<a class="btn btn-light border" href="?">Hoje</a>{% endif %}
+  </form>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-blue"><i class="bi bi-calendar3"></i></div><div><div class="v">{{ total }}</div><div class="l">Pacientes no dia</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-hourglass-split"></i></div><div><div class="v">{{ cont.aguardando }}</div><div class="l">Aguardando</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-violet"><i class="bi bi-person-workspace"></i></div><div><div class="v">{{ cont.em_atendimento }}</div><div class="l">Em atendimento</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-green"><i class="bi bi-check2-circle"></i></div><div><div class="v">{{ cont.concluido }}</div><div class="l">Atendidos</div></div></div></div>
+</div>
+
+{% if pendentes %}
+<div class="alert alert-warning py-2"><i class="bi bi-exclamation-circle"></i> Atendimentos de outros dias ainda em aberto:
+  {% for x in pendentes %}<a href="{% url 'consultorio:atendimento' x.pk %}" class="ms-1">{{ x.paciente.nome }} ({{ x.data|date:"d/m" }})</a>{% if not forloop.last %},{% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<div class="card mb-3">
+  {% for ag in ags %}
+  <div class="agenda-linha">
+    <div class="hora">{{ ag.inicio|time:"H:i" }}<div class="small text-muted fw-normal">{{ ag.fim|time:"H:i" }}</div></div>
+    <div class="barra" style="border-color: {{ ag.cor }}">
+      <span class="fw-semibold">{{ ag.paciente.nome }}</span>
+      <span class="badge-status ms-1" style="background: {{ ag.cor }}">{{ ag.get_status_display }}</span>
+      {% if ag.teleconsulta %}<span class="badge text-bg-info"><i class="bi bi-camera-video"></i> Teleconsulta</span>{% endif %}
+      {% if ag.atend.finalizado %}<span class="badge text-bg-light border"><i class="bi bi-pen"></i> Registro assinado</span>{% elif ag.atend %}<span class="badge text-bg-light border"><i class="bi bi-pencil"></i> Registro em andamento</span>{% endif %}
+      <div class="small text-muted">{{ ag.tipo }}{% if ag.paciente.idade is not None %} · {{ ag.paciente.idade }} anos{% endif %}{% if ag.operadora %} · {{ ag.operadora }}{% else %} · Particular{% endif %}
+        {% if ag.paciente.alergias %} · <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> alergias</span>{% endif %}</div>
+    </div>
+    <div class="ms-auto d-flex flex-wrap gap-1 justify-content-end">
+      {% if ag.status == 'aguardando' and data == hoje %}
+      <form method="post" action="{% url 'consultorio:chamar' ag.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary"><i class="bi bi-megaphone"></i> Chamar</button></form>
+      {% endif %}
+      {% if ag.atend %}
+      <a href="{% url 'consultorio:atendimento' ag.atend.pk %}" class="btn btn-sm {% if ag.atend.finalizado %}btn-light border{% else %}btn-primary{% endif %}"><i class="bi {% if ag.atend.finalizado %}bi-eye{% else %}bi-clipboard2-pulse{% endif %}"></i> {% if ag.atend.finalizado %}Ver / documentos{% else %}Continuar{% endif %}</a>
+      {% elif ag.status != 'faltou' and ag.status != 'concluido' %}
+      <form method="post" action="{% url 'consultorio:iniciar' ag.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary"><i class="bi bi-play-fill"></i> Atender</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% empty %}
+  <div class="vazio"><i class="bi bi-calendar-x fs-2 d-block mb-1"></i>Nenhum paciente agendado para {{ data|date:"d/m/Y" }}.</div>
+  {% endfor %}
+</div>
+
+<div class="card"><div class="card-body">
+  <h2 class="h6 mb-2"><i class="bi bi-person-plus"></i> Atendimento sem agendamento (encaixe)</h2>
+  <form method="post" action="{% url 'consultorio:avulso' %}" class="d-flex flex-wrap gap-2 align-items-start">{% csrf_token %}
+    <div class="autocomplete position-relative" style="flex: 1 1 320px;" data-autocomplete="{% url 'cadastros:api_pacientes' %}" data-modo="id">
+      <input type="hidden" name="paciente" data-ac-valor><input type="text" class="form-control" placeholder="Buscar paciente por nome, CPF ou celular..." autocomplete="off" data-ac-texto>
+      <div class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 280px; overflow-y: auto;" data-ac-lista></div>
+    </div>
+    <button class="btn btn-outline-primary"><i class="bi bi-play-fill"></i> Iniciar atendimento</button>
+  </form>
+  {% if avulsos %}<div class="small text-muted mt-2">Hoje:
+    {% for x in avulsos %}<a href="{% url 'consultorio:atendimento' x.pk %}">{{ x.paciente.nome }}</a> ({{ x.data|time:"H:i" }}{% if x.finalizado %}, assinado{% endif %}){% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+</div></div>
+{% endblock %}

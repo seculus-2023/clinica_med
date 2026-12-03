@@ -11,7 +11,7 @@ function iniciarAutocomplete(raiz) {
 
     function fechar() { lista.classList.add('d-none'); ativo = -1; }
     function escolher(it) {
-      valor.value = modo === 'texto' ? it.valor : it.id;
+      valor.value = modo === 'texto' ? it.valor : it.id;  // 'livre': guarda o id, mas aceita texto digitado
       texto.value = modo === 'texto' ? it.valor : it.texto;
       fechar();
       box.dispatchEvent(new CustomEvent('ac:selecionado', { bubbles: true, detail: it }));
@@ -59,7 +59,7 @@ function iniciarAutocomplete(raiz) {
     });
     texto.addEventListener('blur', function () {
       setTimeout(fechar, 150);
-      if (modo !== 'texto' && !valor.value) { texto.value = ''; }
+      if (modo !== 'texto' && modo !== 'livre' && !valor.value) { texto.value = ''; }
     });
   });
 }

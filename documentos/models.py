@@ -86,6 +86,10 @@ class Documento(ClinicaModel):
         return self.titulo or self.get_tipo_display()
 
     @property
+    def url_verificacao(self):
+        return url_verificacao(self.codigo_verificacao)
+
+    @property
     def tem_itens(self):
         return self.tipo in ('receita', 'receita_especial')
 

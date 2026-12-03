@@ -1,0 +1,13 @@
+<div class="row g-2 align-items-start linha-rec mb-2">
+  <div class="col-md-5">
+    <div class="autocomplete position-relative" data-autocomplete="{% url 'cadastros:api_medicamentos' %}" data-modo="livre">
+      <input type="hidden" name="med_id" value="{{ l.id|default:'' }}" data-ac-valor>
+      <input type="text" name="med_txt" class="form-control" value="{{ l.texto|default:'' }}" autocomplete="off" data-ac-texto placeholder="Medicamento (cadastro ou texto livre)" aria-label="Medicamento">
+      <div class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 300px; overflow-y: auto;" data-ac-lista></div>
+    </div>
+    <span class="badge text-bg-danger mt-1 d-none" data-controlado><i class="bi bi-shield-lock"></i> Controle especial</span>
+  </div>
+  <div class="col-md-2"><input type="text" name="quantidade" class="form-control" value="{{ l.quantidade|default:'' }}" placeholder="Qtd. (ex.: 1 cx)" aria-label="Quantidade"></div>
+  <div class="col-md-4"><input type="text" name="posologia" class="form-control" value="{{ l.posologia|default:'' }}" placeholder="Posologia" aria-label="Posologia"></div>
+  <div class="col-md-1 text-end"><button type="button" class="btn btn-light border text-danger" data-remover-linha aria-label="Remover linha"><i class="bi bi-x-lg"></i></button></div>
+</div>

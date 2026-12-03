@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentos - {{ a.paciente.nome }}</title>
+{% include "documentos/_estilo.html" %}</head>
+<body>
+<div class="no-print"><a href="{% url 'consultorio:atendimento' a.pk %}?aba=documentos" style="float: left;">&larr; Voltar ao atendimento</a>
+  <button onclick="window.print()">Imprimir</button></div>
+{% for doc in docs %}{% include "documentos/_documento.html" %}{% empty %}<p>Nenhum documento.</p>{% endfor %}
+<script>window.addEventListener('load', function () { if ({{ docs|length }}) setTimeout(function () { window.print(); }, 300); });</script>
+</body></html>

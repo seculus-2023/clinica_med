@@ -17,6 +17,9 @@
       {% if perm|pode:'dashboard' %}
       <a class="item {% ativo '/dashboard' %}" href="{% url 'painel:dashboard' %}"><i class="bi bi-grid-1x2"></i>Dashboard</a>
       {% endif %}
+      {% if acesso_consultorio %}
+      <a class="item {% ativo '/consultorio' %}" href="{% url 'consultorio:fila' %}"><i class="bi bi-hospital"></i>Consultório</a>
+      {% endif %}
       {% if perm|pode:'agenda' or perm|pode:'sessoes' %}
       <details class="grupo" name="menu">
         <summary><i class="bi bi-calendar3"></i><span>Agenda</span><i class="bi bi-chevron-down seta"></i></summary>
