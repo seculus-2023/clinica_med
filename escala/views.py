@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,7 +16,7 @@ from contas.permissoes import acesso, tem_permissao
 
 from . import services
 from .forms import ProfissionalForm, SetorForm, TurnoForm
-from .models import FAIXAS, Alocacao, Escala, Profissional, Setor, Turno
+from .models import FAIXAS, Alocacao, Escala, Profissional, Setor, Troca, Turno
 from .services import ErroEscala
 
 LETRA_SEMANA = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D']
@@ -196,17 +197,128 @@ def alocacao_acao(request, pk):
 
 
 # ------------------------------------------------------------------ minha escala e horas
+def _em_troca(ids):
+    """Alocações que já estão num pedido de troca em andamento."""
+    abertas = Troca.objects.filter(status__in=Troca.ABERTAS).filter(Q(alocacao__in=ids) | Q(alocacao_colega__in=ids))
+    return {pk for par in abertas.values_list('alocacao', 'alocacao_colega') for pk in par if pk}
+
+
+def _trocavel(a, agora, em_troca):
+    return bool(a.turno_id) and not a.falta and a.periodo()[0] > agora and a.pk not in em_troca
+
+
 @acesso(None)
 def minha(request):
     hoje = timezone.localdate()
+    services.expirar_trocas(request.clinica)
     prof, alocs = services.minha_escala(request.user, request.clinica, hoje - timedelta(days=hoje.weekday()))
     horas = {}
+    agora = timezone.now()
+    em_troca = _em_troca([a.pk for a in alocs])
     for a in alocs:
+        a.trocavel = _trocavel(a, agora, em_troca)
+        a.em_troca = a.pk in em_troca
         if a.turno_id and not a.falta:
             chave = a.data.replace(day=1)
             horas[chave] = horas.get(chave, 0) + a.turno.horas
-    return render(request, 'escala/minha.html', {'prof': prof, 'alocs': alocs, 'hoje': hoje,
+    trocas = []
+    if prof:
+        trocas = (Troca.objects.filter(Q(solicitante=prof) | Q(colega=prof))
+                  .select_related('solicitante', 'colega', 'turno', 'turno_colega', 'escala__setor',
+                                  'escala_colega__setor')[:20])
+    return render(request, 'escala/minha.html', {'prof': prof, 'alocs': alocs, 'hoje': hoje, 'trocas': trocas,
                                                  'horas': sorted(horas.items()), 'aba': 'minha'})
+
+
+def _meu_profissional(request):
+    prof = Profissional.objects.filter(clinica=request.clinica, usuario=request.user, ativo=True).first()
+    if prof is None:
+        raise PermissionDenied
+    return prof
+
+
+@acesso(None)
+def trocar(request, pk):
+    prof = _meu_profissional(request)
+    a = get_object_or_404(Alocacao.objects.select_related('turno', 'escala__setor'), pk=pk, profissional=prof,
+                          escala__status='publicada')
+    colegas = (Profissional.objects.filter(clinica=request.clinica, ativo=True, usuario__isnull=False)
+               .exclude(pk=prof.pk))
+    colegas = [c for c in colegas if (c.nivel or c.categoria) == (prof.nivel or prof.categoria)]
+    colega = next((c for c in colegas if str(c.pk) == (request.POST.get('colega') or request.GET.get('colega'))), None)
+    if request.method == 'POST':
+        try:
+            if colega is None:
+                raise ErroEscala('Escolha o colega.')
+            contra = None
+            if request.POST.get('contrapartida'):
+                contra = get_object_or_404(Alocacao.objects.select_related('turno', 'escala'),
+                                           pk=request.POST['contrapartida'], profissional=colega)
+            services.pedir_troca(a, colega, contra, request.POST.get('motivo', ''), request.user)
+            messages.success(request, f'Pedido enviado a {colega}. Depois do aceite, a coordenação aprova.')
+            return redirect('escala:minha')
+        except ErroEscala as e:
+            messages.error(request, str(e))
+    plantoes_colega = []
+    if colega:
+        agora, hoje = timezone.now(), timezone.localdate()
+        plantoes_colega = list(Alocacao.objects.filter(
+            profissional=colega, escala__status='publicada', turno__isnull=False, falta=False,
+            data__range=(hoje, hoje + timedelta(days=60))).select_related('turno', 'escala__setor')
+            .order_by('data', 'turno__inicio'))
+        em_troca = _em_troca([x.pk for x in plantoes_colega])
+        plantoes_colega = [x for x in plantoes_colega if _trocavel(x, agora, em_troca)]
+    return render(request, 'escala/trocar.html', {'a': a, 'prof': prof, 'colegas': colegas, 'colega': colega,
+                                                  'plantoes_colega': plantoes_colega, 'aba': 'minha'})
+
+
+@require_POST
+@acesso(None)
+def troca_acao(request, pk):
+    t = get_object_or_404(Troca.objects.select_related('solicitante', 'colega', 'turno', 'turno_colega'), pk=pk,
+                          clinica=request.clinica)
+    acao = request.POST.get('acao')
+    resposta = request.POST.get('resposta', '')
+    try:
+        if acao in ('aceitar', 'recusar'):
+            services.responder_troca(t, request.user, acao == 'aceitar', resposta)
+            messages.success(request, 'Troca aceita: agora falta a aprovação da coordenação.' if acao == 'aceitar'
+                             else 'Troca recusada.')
+        elif acao == 'cancelar':
+            services.cancelar_troca(t, request.user)
+            messages.success(request, 'Pedido de troca cancelado.')
+        elif acao in ('aprovar', 'reprovar'):
+            if not _pode_editar(request):
+                raise PermissionDenied
+            services.decidir_troca(t, request.user, acao == 'aprovar', resposta)
+            messages.success(request, 'Troca aprovada e escala atualizada.' if acao == 'aprovar'
+                             else 'Troca recusada.')
+        else:
+            raise ErroEscala('Ação inválida.')
+    except ErroEscala as e:
+        messages.error(request, str(e))
+    voltar = request.POST.get('voltar', '')
+    if voltar.startswith('/') and not voltar.startswith('//'):
+        return redirect(voltar)
+    return redirect('escala:minha')
+
+
+@acesso('escala')
+def trocas(request):
+    services.expirar_trocas(request.clinica)
+    qs = (Troca.objects.filter(clinica=request.clinica)
+          .select_related('solicitante', 'colega', 'turno', 'turno_colega', 'escala__setor', 'escala_colega__setor',
+                          'decidida_por'))
+    pendentes = list(qs.filter(status='coordenacao').order_by('data'))
+    for t in pendentes:
+        try:
+            t.avisos, t.erro = services.validar_troca(t), ''
+        except ErroEscala as e:
+            t.avisos, t.erro = [], str(e)
+    return render(request, 'escala/trocas.html', {
+        'pendentes': pendentes, 'com_colega': qs.filter(status='colega').order_by('data'),
+        'historico': qs.exclude(status__in=Troca.ABERTAS)[:50], 'pode_editar': _pode_editar(request),
+        'aba': 'trocas'})
 
 
 @acesso('escala')

@@ -5,11 +5,11 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from contas.models import Clinica, Perfil, Usuario, Vinculo
+from contas.models import Clinica, Lembrete, Perfil, Usuario, Vinculo
 from internacao.models import Unidade
 
 from . import services as s
-from .models import Alocacao, Alteracao, Escala, Profissional, Setor, Turno
+from .models import Alocacao, Alteracao, Escala, Profissional, Setor, Troca, Turno
 from .services import ErroEscala
 
 NOV, DEZ = date(2026, 11, 1), date(2026, 12, 1)
@@ -200,3 +200,131 @@ class TelasTests(Base):
                                                             'fim': '13:00', 'intervalo_min': '0', 'cor': '#000000',
                                                             'ativo': 'on'})
         self.assertContains(r, 'reservado para folga')
+
+
+class TrocaTests(Base):
+    """Troca de plantão: o profissional pede, o colega aceita e a coordenação aprova."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        enf = Perfil.objects.get(clinica=cls.clinica, nome='Enfermagem')
+        cls.u_edu = Usuario.objects.create_user('edu', password='x')
+        cls.u_bia = Usuario.objects.create_user('bia', password='x')
+        Vinculo.objects.create(usuario=cls.u_edu, clinica=cls.clinica, perfil=enf)
+        Vinculo.objects.create(usuario=cls.u_bia, clinica=cls.clinica, perfil=enf)
+        cls.edu = Profissional.objects.create(clinica=cls.clinica, nome='Edu Rocha', categoria='enfermeiro',
+                                              setor=cls.setor, usuario=cls.u_edu)
+        cls.bia.usuario = cls.u_bia
+        cls.bia.save()
+        cls.MES = s.mes_seguinte(timezone.localdate())
+
+    def setUp(self):
+        self.e = self.escala(self.MES)
+        s.salvar_grade(self.e, {(self.ana.pk, 5): 'D', (self.edu.pk, 7): 'N', (self.edu.pk, 10): 'D',
+                                (self.bia.pk, 5): 'M'}, self.u_coord)
+        s.publicar(self.e, self.u_coord)
+
+    def aloc(self, prof, dia):
+        return Alocacao.objects.get(escala=self.e, profissional=prof, data=self.MES.replace(day=dia))
+
+    def test_permuta_completa_altera_escala_e_registra(self):
+        t = s.pedir_troca(self.aloc(self.ana, 5), self.edu, self.aloc(self.edu, 7), 'Consulta', self.u_enf)
+        self.assertEqual(t.status, 'colega')
+        self.assertTrue(Lembrete.objects.filter(usuario=self.u_edu, origem='escala').exists())
+        with self.assertRaisesMessage(ErroEscala, 'Só o colega'):
+            s.responder_troca(t, self.u_enf, True)
+        s.responder_troca(t, self.u_edu, True)
+        self.assertEqual(t.status, 'coordenacao')
+        self.assertTrue(Lembrete.objects.filter(usuario=self.u_coord, titulo__contains='aprovar').exists())
+        s.decidir_troca(t, self.u_coord, True)
+        t.refresh_from_db()
+        self.assertEqual(t.status, 'aprovada')
+        self.assertEqual(self.aloc(self.edu, 5).turno, self.T['D'])
+        self.assertEqual(self.aloc(self.ana, 7).turno, self.T['N'])
+        self.assertFalse(Alocacao.objects.filter(profissional=self.ana, data=self.MES.replace(day=5)).exists())
+        self.assertFalse(Alocacao.objects.filter(profissional=self.edu, data=self.MES.replace(day=7)).exists())
+        self.assertEqual(Alteracao.objects.filter(motivo__startswith=f'Troca de plantão #{t.pk}').count(), 4)
+        self.assertEqual(Lembrete.objects.filter(titulo='Troca de plantão aprovada').count(), 2)
+
+    def test_sem_contrapartida_e_recusa_da_coordenacao(self):
+        t = s.pedir_troca(self.aloc(self.ana, 5), self.edu, usuario=self.u_enf)
+        s.responder_troca(t, self.u_edu, True)
+        s.decidir_troca(t, self.u_coord, False, 'Equipe já reduzida')
+        self.assertEqual((t.status, t.resposta), ('recusada', 'Equipe já reduzida'))
+        self.assertEqual(self.aloc(self.ana, 5).turno, self.T['D'])  # nada mudou
+
+    def test_regras_do_pedido(self):
+        with self.assertRaisesMessage(ErroEscala, 'mesma categoria'):
+            s.pedir_troca(self.aloc(self.ana, 5), self.bia)
+        with self.assertRaisesMessage(ErroEscala, 'não tem usuário'):
+            s.pedir_troca(self.aloc(self.bia, 5), self.caio)
+        s.pedir_troca(self.aloc(self.ana, 5), self.edu)
+        with self.assertRaisesMessage(ErroEscala, 'em andamento'):
+            s.pedir_troca(self.aloc(self.ana, 5), self.edu)
+        rascunho = self.escala(s.mes_seguinte(self.MES))
+        s.salvar_grade(rascunho, {(self.ana.pk, 3): 'M'}, self.u_coord)
+        with self.assertRaisesMessage(ErroEscala, 'publicadas'):
+            s.pedir_troca(Alocacao.objects.get(escala=rascunho), self.edu)
+
+    def test_colega_ocupado_no_horario(self):
+        s.salvar_grade(self.escala(self.MES, self.uti), {(self.edu.pk, 5): 'M'}, self.u_coord)
+        with self.assertRaisesMessage(ErroEscala, 'já está escalado em UTI'):
+            s.pedir_troca(self.aloc(self.ana, 5), self.edu)
+
+    def test_escala_mudou_antes_da_aprovacao(self):
+        t = s.pedir_troca(self.aloc(self.ana, 5), self.edu, self.aloc(self.edu, 10))
+        s.responder_troca(t, self.u_edu, True)
+        s.salvar_grade(self.e, {(self.edu.pk, 10): 'M'}, self.u_coord)
+        with self.assertRaisesMessage(ErroEscala, 'A escala mudou'):
+            s.decidir_troca(t, self.u_coord, True)
+
+    def test_cancelar_e_expirar(self):
+        t = s.pedir_troca(self.aloc(self.ana, 5), self.edu)
+        with self.assertRaisesMessage(ErroEscala, 'Só quem pediu'):
+            s.cancelar_troca(t, self.u_edu)
+        s.cancelar_troca(t, self.u_enf)
+        self.assertEqual(t.status, 'cancelada')
+        t2 = s.pedir_troca(self.aloc(self.ana, 5), self.edu)
+        Troca.objects.filter(pk=t2.pk).update(data=timezone.localdate() - timedelta(days=1))
+        s.expirar_trocas(self.clinica)
+        t2.refresh_from_db()
+        self.assertEqual(t2.status, 'expirada')
+
+    def test_fluxo_pelas_telas(self):
+        self.entrar(self.u_enf)
+        a = self.aloc(self.ana, 5)
+        r = self.client.get(reverse('escala:minha'))
+        self.assertContains(r, reverse('escala:trocar', args=[a.pk]))
+        r = self.client.get(reverse('escala:trocar', args=[a.pk]) + f'?colega={self.edu.pk}')
+        self.assertContains(r, 'Edu Rocha')
+        self.assertNotContains(r, 'Bia Souza')  # outra categoria
+        self.assertContains(r, 'Sem contrapartida')
+        r = self.client.post(reverse('escala:trocar', args=[a.pk]),
+                             {'colega': self.edu.pk, 'contrapartida': self.aloc(self.edu, 7).pk, 'motivo': 'Curso'})
+        self.assertRedirects(r, reverse('escala:minha'))
+        t = Troca.objects.get()
+        self.assertContains(self.client.get(reverse('escala:minha')), 'Troca em andamento')
+        # não dá para pedir troca de plantão alheio
+        self.assertEqual(self.client.get(reverse('escala:trocar', args=[self.aloc(self.edu, 10).pk])).status_code,
+                         404)
+        # quem só visualiza não aprova
+        self.client.post(reverse('escala:troca_acao', args=[t.pk]), {'acao': 'aceitar'})
+        t.refresh_from_db()
+        self.assertEqual(t.status, 'colega')  # Ana não é a colega
+        self.entrar(self.u_edu)
+        self.client.post(reverse('escala:troca_acao', args=[t.pk]), {'acao': 'aceitar'})
+        t.refresh_from_db()
+        self.assertEqual(t.status, 'coordenacao')
+        self.assertEqual(self.client.post(reverse('escala:troca_acao', args=[t.pk]), {'acao': 'aprovar'}).status_code,
+                         403)
+        self.entrar(self.u_coord)
+        r = self.client.get(reverse('escala:trocas'))
+        self.assertContains(r, 'Aguardando a coordenação')
+        self.assertContains(r, 'Curso')
+        r = self.client.post(reverse('escala:troca_acao', args=[t.pk]),
+                             {'acao': 'aprovar', 'voltar': reverse('escala:trocas')})
+        self.assertRedirects(r, reverse('escala:trocas'))
+        t.refresh_from_db()
+        self.assertEqual(t.status, 'aprovada')
+        self.assertEqual(self.aloc(self.edu, 5).turno, self.T['D'])

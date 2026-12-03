@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load clinica_tags %}
+{% block titulo %}Trocas de plantão{% endblock %}
+{% block conteudo %}
+<div class="page-head"><div><h1><i class="bi bi-arrow-left-right"></i>Trocas de plantão</h1><p>Pedidos feitos pelos profissionais. Depois do aceite do colega, a coordenação aprova e a escala muda sozinha, com registro no histórico.</p></div></div>
+{% include "escala/_abas.html" %}
+
+<div class="card mb-3"><div class="card-header fw-semibold">Aguardando a coordenação <span class="badge text-bg-warning">{{ pendentes|length }}</span></div>
+{% if pendentes %}<div class="list-group list-group-flush">{% for t in pendentes %}
+  <div class="list-group-item">
+    <div class="d-flex flex-wrap justify-content-between gap-2">
+      <div>
+        <div><span class="text-muted small">#{{ t.pk }}</span> <strong>{{ t.solicitante }}</strong> ⇄ <strong>{{ t.colega }}</strong> <span class="text-muted small">· pedido {{ t.criado_em|date:"d/m H:i" }} · aceito {{ t.respondida_em|date:"d/m H:i" }}</span></div>
+        <div class="small">{% include "escala/_troca_resumo.html" %}</div>
+        {% if t.motivo %}<div class="small text-muted">Motivo: {{ t.motivo }}</div>{% endif %}
+        {% if t.erro %}<div class="small text-danger mt-1"><i class="bi bi-x-circle"></i> {{ t.erro }}</div>{% endif %}
+        {% for av in t.avisos %}<div class="small text-warning-emphasis mt-1"><i class="bi bi-exclamation-triangle"></i> {{ av }}</div>{% endfor %}
+      </div>
+      {% if pode_editar %}
+      <form method="post" action="{% url 'escala:troca_acao' t.pk %}" class="d-flex gap-1 align-items-start">{% csrf_token %}
+        <input type="hidden" name="voltar" value="{% url 'escala:trocas' %}">
+        <input type="text" name="resposta" class="form-control form-control-sm" placeholder="Observação / motivo" maxlength="250">
+        {% if not t.erro %}<button name="acao" value="aprovar" class="btn btn-sm btn-success text-nowrap"><i class="bi bi-check-lg"></i> Aprovar</button>{% endif %}
+        <button name="acao" value="reprovar" class="btn btn-sm btn-outline-danger text-nowrap">Recusar</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>{% endfor %}</div>
+{% else %}<div class="card-body vazio"><i class="bi bi-check2-all"></i>Nenhuma troca aguardando aprovação.</div>{% endif %}
+</div>
+
+<div class="card mb-3"><div class="card-header fw-semibold">Aguardando o colega</div>
+{% if com_colega %}<div class="list-group list-group-flush">{% for t in com_colega %}
+  <div class="list-group-item small"><span class="text-muted">#{{ t.pk }}</span> {% include "escala/_troca_resumo.html" %}{% if t.motivo %} <span class="text-muted">· {{ t.motivo }}</span>{% endif %}</div>
+{% endfor %}</div>
+{% else %}<div class="card-body vazio small">Nenhum pedido esperando resposta de colega.</div>{% endif %}
+</div>
+
+<div class="card"><div class="card-header fw-semibold">Histórico</div>
+<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+  <thead><tr><th>#</th><th>Troca</th><th>Situação</th><th>Decisão</th></tr></thead>
+  <tbody>{% for t in historico %}<tr>
+    <td class="text-muted">{{ t.pk }}</td><td class="small">{% include "escala/_troca_resumo.html" %}</td>
+    <td>{% include "escala/_troca_status.html" %}</td>
+    <td class="small">{% if t.decidida_por %}{{ t.decidida_por.get_full_name|default:t.decidida_por.username }} · {{ t.decidida_em|date:"d/m H:i" }}{% endif %}{% if t.resposta %}<div class="text-muted">{{ t.resposta }}</div>{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="4" class="text-muted small text-center py-3">Sem trocas encerradas.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

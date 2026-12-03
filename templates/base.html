@@ -52,6 +52,7 @@
         <div class="itens">
           <a class="item {% if request.resolver_match.namespace == 'escala' and request.resolver_match.url_name in 'escalas,grade' %}active{% endif %}" href="{% url 'escala:escalas' %}"><i class="bi bi-calendar3-week"></i>Escalas do mês</a>
           <a class="item {% ativo '/escala/plantao' %}" href="{% url 'escala:plantao' %}"><i class="bi bi-person-check"></i>Plantão do dia</a>
+          <a class="item {% ativo '/escala/trocas' %}" href="{% url 'escala:trocas' %}"><i class="bi bi-arrow-left-right"></i>Trocas de plantão</a>
           <a class="item {% ativo '/escala/minha' %}" href="{% url 'escala:minha' %}"><i class="bi bi-person-circle"></i>Minha escala</a>
           <a class="item {% ativo '/escala/horas' %}" href="{% url 'escala:horas' %}"><i class="bi bi-hourglass-split"></i>Horas do mês</a>
           {% if perm|edita:'escala' %}

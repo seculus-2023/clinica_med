@@ -9,13 +9,43 @@
 {% else %}
 <div class="row g-3 mb-3">{% for mes, h in horas %}<div class="col-sm-6 col-lg-3"><div class="card kpi"><div class="ic ic-teal"><i class="bi bi-hourglass-split"></i></div><div><div class="v">{{ h|floatformat:"-1" }}h</div><div class="l">{{ mes|date:"F" }} · carga {{ prof.carga_mensal }}h</div></div></div></div>{% endfor %}</div>
 <div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
-  <thead><tr><th>Dia</th><th>Setor</th><th>Turno</th><th>Horário</th><th></th></tr></thead>
+  <thead><tr><th>Dia</th><th>Setor</th><th>Turno</th><th>Horário</th><th></th><th></th></tr></thead>
   <tbody>{% for a in alocs %}<tr class="{% if a.data == hoje %}table-success{% elif a.data < hoje %}text-muted{% endif %}">
     <td class="text-nowrap fw-semibold">{{ a.data|date:"D d/m" }}</td><td>{{ a.escala.setor.nome }}</td>
     <td>{% if a.turno_id %}<span class="badge text-white" style="background: {{ a.turno.cor }}">{{ a.turno.sigla }}</span> {{ a.turno.nome }}{% else %}{{ a.get_ausencia_display }}{% endif %}</td>
     <td class="text-nowrap">{% if a.turno_id %}{{ a.turno.inicio|time:"H:i" }}–{{ a.turno.fim|time:"H:i" }}{% else %}-{% endif %}</td>
-    <td>{% if a.falta %}<span class="badge text-bg-danger">Falta</span>{% elif a.cobertura %}<span class="badge text-bg-info">Cobertura</span>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="5"><div class="vazio"><i class="bi bi-calendar"></i>Nenhum plantão publicado para os próximos dias.</div></td></tr>{% endfor %}</tbody>
+    <td>{% if a.falta %}<span class="badge text-bg-danger">Falta</span>{% elif a.cobertura %}<span class="badge text-bg-info">Cobertura</span>{% endif %}{% if a.em_troca %} <span class="badge text-bg-warning">Troca em andamento</span>{% endif %}</td>
+    <td class="text-end">{% if a.trocavel %}<a class="btn btn-sm btn-outline-primary" href="{% url 'escala:trocar' a.pk %}"><i class="bi bi-arrow-left-right"></i> Trocar</a>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6"><div class="vazio"><i class="bi bi-calendar"></i>Nenhum plantão publicado para os próximos dias.</div></td></tr>{% endfor %}</tbody>
 </table></div></div>
+
+<div class="card mt-3"><div class="card-header fw-semibold"><i class="bi bi-arrow-left-right"></i> Trocas de plantão</div>
+{% if trocas %}<div class="list-group list-group-flush">{% for t in trocas %}
+  <div class="list-group-item">
+    <div class="d-flex flex-wrap justify-content-between gap-2">
+      <div>
+        <div><span class="text-muted small">#{{ t.pk }}</span> {% if t.solicitante_id == prof.pk %}Você pediu a <strong>{{ t.colega }}</strong>{% else %}<strong>{{ t.solicitante }}</strong> pediu a você{% endif %}</div>
+        <div class="small">{% include "escala/_troca_resumo.html" %}</div>
+        {% if t.motivo %}<div class="small text-muted">Motivo: {{ t.motivo }}</div>{% endif %}
+        {% if t.resposta %}<div class="small text-muted">Resposta: {{ t.resposta }}</div>{% endif %}
+      </div>
+      <div class="text-end">
+        {% include "escala/_troca_status.html" %}
+        {% if t.status == 'colega' and t.colega_id == prof.pk %}
+        <form method="post" action="{% url 'escala:troca_acao' t.pk %}" class="d-flex gap-1 mt-2">{% csrf_token %}
+          <input type="text" name="resposta" class="form-control form-control-sm" placeholder="Observação (opcional)" maxlength="250">
+          <button name="acao" value="aceitar" class="btn btn-sm btn-success text-nowrap"><i class="bi bi-check-lg"></i> Aceitar</button>
+          <button name="acao" value="recusar" class="btn btn-sm btn-outline-danger text-nowrap">Recusar</button>
+        </form>
+        {% elif t.aberta and t.solicitante_id == prof.pk %}
+        <form method="post" action="{% url 'escala:troca_acao' t.pk %}" class="mt-2" onsubmit="return confirm('Cancelar este pedido de troca?')">{% csrf_token %}
+          <button name="acao" value="cancelar" class="btn btn-sm btn-outline-secondary">Cancelar pedido</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>{% endfor %}</div>
+{% else %}<div class="card-body vazio"><i class="bi bi-arrow-left-right"></i>Nenhuma troca. Use o botão <strong>Trocar</strong> ao lado de um plantão para pedir a um colega.</div>{% endif %}
+</div>
 {% endif %}
 {% endblock %}

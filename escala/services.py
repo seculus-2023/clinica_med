@@ -3,9 +3,10 @@ from collections import OrderedDict, defaultdict
 from datetime import date, datetime, time, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from .models import FAIXAS, Alocacao, Alteracao, Escala, Profissional, Setor, Turno
+from .models import FAIXAS, Alocacao, Alteracao, Escala, Profissional, Setor, Troca, Turno
 
 DESCANSO_MIN_H = 11      # interjornada mínima (CLT art. 66)
 DIAS_SEGUIDOS_MAX = 6    # repouso semanal (CLT art. 67)
@@ -356,3 +357,218 @@ def minha_escala(usuario, clinica, inicio, dias=45):
                                      data__range=(inicio, inicio + timedelta(days=dias)))
              .select_related('turno', 'escala__setor').order_by('data', 'turno__inicio'))
     return prof, list(alocs)
+
+
+# ------------------------------------------------------------------ troca de plantão
+def _coordenadores(clinica):
+    from contas.models import Vinculo
+    return [v.usuario for v in Vinculo.objects.filter(clinica=clinica, ativo=True).select_related('usuario', 'perfil')
+            if (v.perfil.permissoes or {}).get('escala') == 'editar' and v.usuario.is_active]
+
+
+def _avisar(clinica, usuarios, titulo, mensagem, link, criado_por=None):
+    from contas.models import Lembrete
+    for u in {u.pk: u for u in usuarios if u is not None}.values():
+        Lembrete.objects.create(clinica=clinica, usuario=u, titulo=titulo[:150], mensagem=mensagem, link=link[:250],
+                                origem='escala', criado_por=criado_por)
+
+
+def _link(nome):
+    from django.urls import reverse
+    return reverse(nome)
+
+
+def _ocupado(prof, inicio, fim, ignorar):
+    """Turno do profissional (em qualquer escala) que se sobrepõe ao período, fora as alocações ignoradas."""
+    for a in (Alocacao.objects.filter(profissional=prof, turno__isnull=False,
+                                      data__range=(inicio.date() - timedelta(days=1), fim.date()))
+              .exclude(pk__in=ignorar).select_related('turno', 'escala__setor')):
+        a_ini, a_fim = a.periodo()
+        if a_ini < fim and inicio < a_fim:
+            return a
+    return None
+
+
+def _destinos(t):
+    """[(profissional, escala, dia, turno)] que a troca cria."""
+    res = [(t.colega, t.escala, t.data, t.turno)]
+    if t.permuta:
+        res.append((t.solicitante, t.escala_colega, t.data_colega, t.turno_colega))
+    return res
+
+
+def _conferir_origem(alocacao, prof, escala, d, turno, quem):
+    if (alocacao is None or alocacao.profissional_id != prof.pk or alocacao.escala_id != escala.pk
+            or alocacao.data != d or alocacao.turno_id != turno.pk):
+        raise ErroEscala(f'A escala mudou desde o pedido: o plantão de {quem} não está mais como foi pedido.')
+    if alocacao.falta:
+        raise ErroEscala(f'O plantão de {quem} tem falta registrada.')
+
+
+def validar_troca(t):
+    """Erros que impedem a troca (levanta ErroEscala) e avisos de descanso curto (retorna a lista)."""
+    if t.alocacao_id:
+        t.alocacao = Alocacao.objects.filter(pk=t.alocacao_id).first()
+    _conferir_origem(t.alocacao, t.solicitante, t.escala, t.data, t.turno, t.solicitante)
+    if t.permuta:
+        if t.alocacao_colega_id:
+            t.alocacao_colega = Alocacao.objects.filter(pk=t.alocacao_colega_id).first()
+        _conferir_origem(t.alocacao_colega, t.colega, t.escala_colega, t.data_colega, t.turno_colega, t.colega)
+    ignorar = [pk for pk in (t.alocacao_id, t.alocacao_colega_id) if pk]
+    avisos = []
+    for prof, escala, d, turno in _destinos(t):
+        ja = Alocacao.objects.filter(escala=escala, profissional=prof, data=d).exclude(pk__in=ignorar).first()
+        if ja and ja.ausencia != 'FO':
+            raise ErroEscala(f'{prof} já tem {ja.get_ausencia_display().lower() if ja.ausencia else ja.codigo} '
+                             f'em {d:%d/%m} nesta escala.')
+        ini, fim = turno.periodo(d)
+        outro = _ocupado(prof, ini, fim, ignorar)
+        if outro:
+            raise ErroEscala(f'{prof} já está escalado em {outro.escala.setor} em {outro.data:%d/%m} '
+                             f'({outro.turno.sigla}), no mesmo horário.')
+        perto = (Alocacao.objects.filter(profissional=prof, turno__isnull=False, falta=False,
+                                         data__range=(d - timedelta(days=2), d + timedelta(days=2)))
+                 .exclude(pk__in=ignorar).select_related('turno'))
+        for a in perto:
+            a_ini, a_fim = a.periodo()
+            descanso = (ini - a_fim) if a_fim <= ini else (a_ini - fim)
+            h = descanso.total_seconds() / 3600
+            if 0 <= h < DESCANSO_MIN_H:
+                avisos.append(f'{prof} ficará com descanso de {h:.0f}h entre {turno.sigla} de {d:%d/%m} e '
+                              f'{a.turno.sigla} de {a.data:%d/%m}.')
+    return avisos
+
+
+def _plantao_futuro(alocacao, quem):
+    if not alocacao.turno_id or alocacao.falta:
+        raise ErroEscala(f'Escolha um plantão de {quem} (não uma folga ou ausência).')
+    if not alocacao.escala.publicada:
+        raise ErroEscala('Só plantões de escalas publicadas podem ser trocados.')
+    if alocacao.periodo()[0] <= timezone.now():
+        raise ErroEscala('O plantão já começou ou já passou.')
+
+
+def pedir_troca(alocacao, colega, alocacao_colega=None, motivo='', usuario=None):
+    prof = alocacao.profissional
+    _plantao_futuro(alocacao, 'quem pede')
+    if colega.pk == prof.pk or not colega.ativo or colega.clinica_id != prof.clinica_id:
+        raise ErroEscala('Escolha um colega ativo da equipe.')
+    if (prof.nivel or prof.categoria) != (colega.nivel or colega.categoria):
+        raise ErroEscala('A troca só pode ser feita entre profissionais da mesma categoria (enfermeiro com '
+                         'enfermeiro; técnico ou auxiliar com técnico ou auxiliar).')
+    if colega.usuario_id is None:
+        raise ErroEscala(f'{colega} não tem usuário no sistema para aceitar a troca. Fale com a coordenação.')
+    if alocacao_colega is not None:
+        if alocacao_colega.profissional_id != colega.pk:
+            raise ErroEscala('O plantão escolhido não é do colega.')
+        _plantao_futuro(alocacao_colega, 'do colega')
+    abertas = Troca.objects.filter(status__in=Troca.ABERTAS)
+    ids = [alocacao.pk] + ([alocacao_colega.pk] if alocacao_colega else [])
+    if abertas.filter(Q(alocacao__in=ids) | Q(alocacao_colega__in=ids)).exists():
+        raise ErroEscala('Já existe um pedido de troca em andamento para este plantão.')
+    t = Troca(clinica=prof.clinica, solicitante=prof, colega=colega, alocacao=alocacao, escala=alocacao.escala,
+              data=alocacao.data, turno=alocacao.turno, motivo=motivo.strip()[:300])
+    if alocacao_colega is not None:
+        t.alocacao_colega, t.escala_colega = alocacao_colega, alocacao_colega.escala
+        t.data_colega, t.turno_colega = alocacao_colega.data, alocacao_colega.turno
+    validar_troca(t)
+    t.save()
+    _avisar(t.clinica, [colega.usuario], f'Pedido de troca de plantão de {prof}', t.resumo(), _link('escala:minha'),
+            usuario)
+    return t
+
+
+def responder_troca(t, usuario, aceitar, resposta=''):
+    if t.status != 'colega':
+        raise ErroEscala('Este pedido não está aguardando a sua resposta.')
+    if t.colega.usuario_id != usuario.pk:
+        raise ErroEscala('Só o colega convidado pode responder.')
+    t.respondida_em = timezone.now()
+    if aceitar:
+        validar_troca(t)
+        t.status = 'coordenacao'
+        t.save(update_fields=['status', 'respondida_em', 'atualizado_em'])
+        _avisar(t.clinica, _coordenadores(t.clinica), 'Troca de plantão para aprovar', t.resumo(),
+                _link('escala:trocas'), usuario)
+    else:
+        t.status, t.resposta = 'recusada', f'Recusada por {t.colega}: {resposta}'.strip(': ')[:300]
+        t.save(update_fields=['status', 'respondida_em', 'resposta', 'atualizado_em'])
+        _avisar(t.clinica, [t.solicitante.usuario], f'{t.colega} recusou a troca de plantão', t.resumo(),
+                _link('escala:minha'), usuario)
+    return t
+
+
+def cancelar_troca(t, usuario):
+    if not t.aberta:
+        raise ErroEscala('Só um pedido em andamento pode ser cancelado.')
+    if t.solicitante.usuario_id != usuario.pk:
+        raise ErroEscala('Só quem pediu pode cancelar.')
+    t.status = 'cancelada'
+    t.save(update_fields=['status', 'atualizado_em'])
+    if t.respondida_em:
+        _avisar(t.clinica, [t.colega.usuario], f'{t.solicitante} cancelou a troca de plantão', t.resumo(),
+                _link('escala:minha'), usuario)
+    return t
+
+
+def _colocar(prof, escala, d, turno, obs, usuario, motivo):
+    atual = Alocacao.objects.filter(escala=escala, profissional=prof, data=d).first()
+    if atual:
+        antes = atual.codigo
+        atual.turno, atual.ausencia, atual.falta, atual.cobertura, atual.observacao = turno, '', False, False, obs
+        atual.save()
+    else:
+        antes = ''
+        Alocacao.objects.create(escala=escala, profissional=prof, data=d, turno=turno, observacao=obs)
+    Alteracao.objects.create(escala=escala, profissional=prof, data=d, antes=antes, depois=turno.sigla,
+                             motivo=motivo, usuario=usuario)
+
+
+def _retirar(a, usuario, motivo):
+    Alteracao.objects.create(escala=a.escala, profissional=a.profissional, data=a.data, antes=a.codigo, depois='',
+                             motivo=motivo, usuario=usuario)
+    a.delete()
+
+
+def decidir_troca(t, usuario, aprovar, resposta=''):
+    """Coordenação aprova (a escala é alterada e fica no histórico) ou recusa."""
+    if t.status != 'coordenacao':
+        raise ErroEscala('Este pedido não está aguardando a coordenação.')
+    if not aprovar:
+        t.status, t.resposta = 'recusada', resposta.strip()[:300] or 'Recusada pela coordenação.'
+        t.decidida_em, t.decidida_por = timezone.now(), usuario
+        t.save(update_fields=['status', 'resposta', 'decidida_em', 'decidida_por', 'atualizado_em'])
+        _avisar(t.clinica, [t.solicitante.usuario, t.colega.usuario], 'Troca de plantão recusada pela coordenação',
+                f'{t.resumo()}. {t.resposta}', _link('escala:minha'), usuario)
+        return t
+    with transaction.atomic():
+        t = Troca.objects.select_for_update().get(pk=t.pk)
+        if t.status != 'coordenacao':
+            raise ErroEscala('Este pedido já foi decidido.')
+        validar_troca(t)
+        motivo = f'Troca de plantão #{t.pk} ({t.solicitante} ⇄ {t.colega})'[:200]
+        _retirar(t.alocacao, usuario, motivo)
+        if t.permuta:
+            _retirar(t.alocacao_colega, usuario, motivo)
+        _colocar(t.colega, t.escala, t.data, t.turno, f'Troca com {t.solicitante}'[:200], usuario, motivo)
+        if t.permuta:
+            _colocar(t.solicitante, t.escala_colega, t.data_colega, t.turno_colega, f'Troca com {t.colega}'[:200],
+                     usuario, motivo)
+        t.alocacao = t.alocacao_colega = None  # os plantões originais foram apagados
+        t.status, t.resposta = 'aprovada', resposta.strip()[:300]
+        t.decidida_em, t.decidida_por = timezone.now(), usuario
+        t.save(update_fields=['alocacao', 'alocacao_colega', 'status', 'resposta', 'decidida_em', 'decidida_por',
+                              'atualizado_em'])
+    _avisar(t.clinica, [t.solicitante.usuario, t.colega.usuario], 'Troca de plantão aprovada', t.resumo(),
+            _link('escala:minha'), usuario)
+    return t
+
+
+def expirar_trocas(clinica):
+    """Pedidos em andamento cujo plantão já começou deixam de valer."""
+    agora = timezone.now()
+    for t in Troca.objects.filter(clinica=clinica, status__in=Troca.ABERTAS).select_related('turno', 'turno_colega'):
+        inicios = [t.turno.periodo(t.data)[0]] + ([t.turno_colega.periodo(t.data_colega)[0]] if t.permuta else [])
+        if min(inicios) <= agora:
+            t.status = 'expirada'
+            t.save(update_fields=['status', 'atualizado_em'])

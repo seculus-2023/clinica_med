@@ -1,0 +1,1 @@
+<span class="badge {% if t.status == 'aprovada' %}text-bg-success{% elif t.status == 'recusada' %}text-bg-danger{% elif t.aberta %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ t.get_status_display }}</span>

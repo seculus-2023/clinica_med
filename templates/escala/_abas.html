@@ -2,5 +2,6 @@
   <li class="nav-item"><a class="nav-link {% if aba == 'escalas' %}active{% endif %}" href="{% url 'escala:escalas' %}"><i class="bi bi-calendar3-week"></i> Escalas do mês</a></li>
   <li class="nav-item"><a class="nav-link {% if aba == 'plantao' %}active{% endif %}" href="{% url 'escala:plantao' %}"><i class="bi bi-person-check"></i> Plantão do dia</a></li>
   <li class="nav-item"><a class="nav-link {% if aba == 'horas' %}active{% endif %}" href="{% url 'escala:horas' %}"><i class="bi bi-hourglass-split"></i> Horas do mês</a></li>
+  <li class="nav-item"><a class="nav-link {% if aba == 'trocas' %}active{% endif %}" href="{% url 'escala:trocas' %}"><i class="bi bi-arrow-left-right"></i> Trocas de plantão</a></li>
   <li class="nav-item"><a class="nav-link {% if aba == 'minha' %}active{% endif %}" href="{% url 'escala:minha' %}"><i class="bi bi-person-circle"></i> Minha escala</a></li>
 </ul>

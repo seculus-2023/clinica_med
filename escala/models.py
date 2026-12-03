@@ -207,3 +207,53 @@ class Alteracao(models.Model):
 
     class Meta:
         ordering = ['-em']
+
+
+class Troca(ClinicaModel):
+    """Pedido de troca de plantão feito pelo profissional: o colega aceita e a coordenação aprova.
+    Com contrapartida, os dois trocam plantões; sem ela, o colega só assume o plantão do solicitante."""
+    STATUS = [('colega', 'Aguardando o colega'), ('coordenacao', 'Aguardando a coordenação'),
+              ('aprovada', 'Aprovada'), ('recusada', 'Recusada'), ('cancelada', 'Cancelada'),
+              ('expirada', 'Expirada')]
+    ABERTAS = ('colega', 'coordenacao')
+
+    solicitante = models.ForeignKey(Profissional, on_delete=models.CASCADE, related_name='trocas_pedidas')
+    colega = models.ForeignKey(Profissional, on_delete=models.CASCADE, related_name='trocas_recebidas')
+    # plantão que o solicitante entrega
+    alocacao = models.ForeignKey(Alocacao, on_delete=models.SET_NULL, null=True, related_name='+')
+    escala = models.ForeignKey(Escala, on_delete=models.CASCADE, related_name='+')
+    data = models.DateField()
+    turno = models.ForeignKey(Turno, on_delete=models.PROTECT, related_name='+')
+    # plantão do colega que o solicitante assume (opcional)
+    alocacao_colega = models.ForeignKey(Alocacao, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    escala_colega = models.ForeignKey(Escala, on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    data_colega = models.DateField(null=True, blank=True)
+    turno_colega = models.ForeignKey(Turno, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+
+    motivo = models.CharField('Motivo', max_length=300, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS, default='colega')
+    respondida_em = models.DateTimeField(null=True, blank=True)
+    decidida_em = models.DateTimeField(null=True, blank=True)
+    decidida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    resposta = models.CharField('Resposta / motivo da recusa', max_length=300, blank=True)
+
+    class Meta:
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return f'Troca #{self.pk}: {self.solicitante} -> {self.colega}'
+
+    @property
+    def permuta(self):
+        return self.turno_colega_id is not None
+
+    @property
+    def aberta(self):
+        return self.status in self.ABERTAS
+
+    def resumo(self):
+        txt = f'{self.solicitante} entrega {self.turno.sigla} de {self.data:%d/%m} ({self.escala.setor}) a {self.colega}'
+        if self.permuta:
+            txt += f' e assume {self.turno_colega.sigla} de {self.data_colega:%d/%m} ({self.escala_colega.setor})'
+        return txt
