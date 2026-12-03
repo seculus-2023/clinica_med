@@ -27,3 +27,13 @@ urlpatterns += [
     path('item/<int:pk>/suspender/', views.item_suspender, name='item_suspender'),
     path('prescricao/<int:pk>/imprimir/', views.prescricao_imprimir, name='prescricao_imprimir'),
 ]
+urlpatterns += [
+    path('<int:pk>/conta/', views.conta, name='conta'),
+    path('<int:pk>/conta/acao/', views.conta_acao, name='conta_acao'),
+    path('<int:pk>/conta/lancar/', views.conta_lancar, name='conta_lancar'),
+    path('<int:pk>/conta/item/<int:item_pk>/', views.conta_item, name='conta_item'),
+    path('<int:pk>/conta/imprimir/', views.conta_imprimir, name='conta_imprimir'),
+    path('<int:pk>/solicitacao/', views.solicitacao_imprimir, name='solicitacao_imprimir'),
+    path('contas/', views.contas, name='contas'),
+]
+urlpatterns += views.PrecoHospitalarCrud.urls('precos')

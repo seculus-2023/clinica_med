@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% load clinica_tags %}
+{% block titulo %}Conta hospitalar - {{ i.paciente.nome }}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-receipt"></i>Conta hospitalar</h1>
+    <p><a href="{% url 'internacao:detalhe' i.pk %}">{{ i.paciente.nome }}</a> · internação nº {{ i.numero }} · {{ i.data_admissao|date:"d/m/Y" }}{% if i.data_saida %} a {{ i.data_saida|date:"d/m/Y" }}{% else %} (internado){% endif %}
+      · {% if c.operadora %}{{ c.operadora }}{% if c.plano %} / {{ c.plano.nome }}{% endif %}{% else %}Particular{% endif %}</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'internacao:detalhe' i.pk %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Internação</a>
+    <a href="{% url 'internacao:conta_imprimir' i.pk %}" target="_blank" class="btn btn-light border"><i class="bi bi-printer"></i> Espelho da conta</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="card kpi"><div class="ic ic-teal"><i class="bi bi-cash-stack"></i></div><div><div class="v">{{ c.valor_total|moeda }}</div><div class="l">Total da conta</div></div></div></div>
+  <div class="col-md-4"><div class="card kpi"><div class="ic {% if c.status == 'aberta' %}ic-amber{% elif c.status == 'fechada' %}ic-blue{% else %}ic-green{% endif %}"><i class="bi bi-flag"></i></div><div><div class="v fs-5">{{ c.get_status_display }}</div>
+    <div class="l">{% if c.status == 'aberta' %}atualizada {{ c.atualizada_em|date:"d/m H:i"|default:"-" }}{% elif c.status == 'fechada' %}por {{ c.fechada_por|default:"-" }} em {{ c.fechada_em|date:"d/m H:i" }}{% else %}em {{ c.faturada_em|date:"d/m/Y H:i" }}{% endif %}</div></div></div></div>
+  <div class="col-md-4"><div class="card kpi"><div class="ic ic-violet"><i class="bi bi-file-earmark-medical"></i></div><div>
+    {% if guia %}<div class="v fs-5">Guia {{ guia.numero_guia }}</div><div class="l">{{ guia.get_status_display }}{% if guia.lote %} · lote {{ guia.lote.numero }}{% endif %}</div>
+    {% elif c.lancamento %}<div class="v fs-5">A receber</div><div class="l">{{ c.lancamento.get_status_display }} · venc. {{ c.lancamento.vencimento|date:"d/m/Y" }}</div>
+    {% else %}<div class="v fs-5">—</div><div class="l">{% if c.operadora %}Guia TISS ao faturar{% else %}Conta a receber ao faturar{% endif %}</div>{% endif %}</div></div></div>
+</div>
+
+{% if pode_faturar %}
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-center">
+  <form method="post" action="{% url 'internacao:conta_acao' i.pk %}" class="d-flex flex-wrap gap-2">{% csrf_token %}
+    {% if c.status == 'aberta' %}
+      <button name="acao" value="atualizar" class="btn btn-light border"><i class="bi bi-arrow-repeat"></i> Atualizar diárias e farmácia</button>
+      <button name="acao" value="fechar" class="btn btn-primary" {% if erros %}disabled{% endif %}><i class="bi bi-lock"></i> Fechar conta</button>
+    {% elif c.status == 'fechada' %}
+      <button name="acao" value="reabrir" class="btn btn-light border"><i class="bi bi-unlock"></i> Reabrir</button>
+      <button name="acao" value="faturar" class="btn btn-success" onclick="return confirm('{% if c.operadora %}Gerar a guia TISS de resumo de internação?{% else %}Gerar a conta a receber do paciente?{% endif %}')"><i class="bi bi-send"></i> Faturar {% if c.operadora %}(guia TISS){% else %}(conta a receber){% endif %}</button>
+    {% else %}
+      <button name="acao" value="estornar" class="btn btn-outline-danger" onclick="return confirm('Desfazer o faturamento?')"><i class="bi bi-arrow-counterclockwise"></i> Estornar faturamento</button>
+      {% if guia %}<a href="{% url 'convenios:lotes' %}" class="btn btn-light border">Lotes TISS</a>{% endif %}
+    {% endif %}
+  </form>
+</div></div>
+{% endif %}
+{% if erros and c.status == 'aberta' %}<div class="alert alert-warning py-2 small"><b>Para fechar:</b><ul class="mb-0">{% for e in erros %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if avisos %}<div class="alert alert-light border py-2 small"><b>Avisos do faturamento:</b><ul class="mb-0">{% for e in avisos|slice:":8" %}<li>{{ e }}</li>{% endfor %}{% if avisos|length > 8 %}<li>... e mais {{ avisos|length|add:"-8" }}</li>{% endif %}</ul></div>{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-9">
+    <div class="card"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Data</th><th>Item</th><th>Código</th><th class="text-end">Qtd.</th><th class="text-end">Unitário</th><th class="text-end">Total</th><th>Origem</th><th></th></tr></thead>
+      {% regroup itens by get_grupo_display as grupos_itens %}
+      {% for g in grupos_itens %}
+      <tbody><tr class="table-light"><th colspan="8">{{ g.grouper }}</th></tr>
+      {% for it in g.list %}<tr>
+        <td class="text-nowrap">{{ it.data|date:"d/m" }}</td>
+        <td>{{ it.descricao }}{% if it.medico %} <span class="small text-muted">· {{ it.medico }}</span>{% endif %}</td>
+        <td class="small text-nowrap">{% if it.codigo %}{{ it.tabela }} · {{ it.codigo }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td class="text-end">{{ it.quantidade|floatformat:"-2" }}{% if it.unidade %} <span class="small text-muted">{{ it.unidade }}</span>{% endif %}</td>
+        <td class="text-end">
+          {% if c.status == 'aberta' and pode_faturar and it.origem != 'diaria' %}
+          <form method="post" action="{% url 'internacao:conta_item' i.pk it.pk %}" class="d-inline-flex gap-1">{% csrf_token %}
+            <input name="valor_unitario" value="{{ it.valor_unitario|floatformat:'2' }}" class="form-control form-control-sm text-end {% if not it.valor_unitario %}is-invalid{% endif %}" style="width: 100px" inputmode="decimal" aria-label="Valor unitário" onchange="this.form.submit()">
+          </form>
+          {% else %}<span class="{% if not it.valor_unitario %}text-danger fw-bold{% endif %}">{{ it.valor_unitario|moeda }}</span>{% endif %}
+        </td>
+        <td class="text-end fw-semibold">{{ it.valor_total|moeda }}</td>
+        <td class="small">{% if it.origem == 'farmacia' and it.item_dispensacao %}<a href="{% url 'farmacia:detalhe' it.item_dispensacao.dispensacao_id %}">Farmácia nº {{ it.item_dispensacao.dispensacao.numero }}</a>{% else %}{{ it.get_origem_display }}{% endif %}</td>
+        <td class="text-end">{% if c.status == 'aberta' and pode_faturar and it.origem == 'manual' %}
+          <form method="post" action="{% url 'internacao:conta_item' i.pk it.pk %}" onsubmit="return confirm('Remover este item?')">{% csrf_token %}<button name="acao" value="remover" class="btn btn-sm btn-link text-danger p-0" aria-label="Remover"><i class="bi bi-trash"></i></button></form>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+      {% empty %}<tbody><tr><td colspan="8"><div class="vazio">Conta sem itens.</div></td></tr></tbody>{% endfor %}
+      <tfoot><tr class="fw-bold"><td colspan="5" class="text-end">Total</td><td class="text-end">{{ c.valor_total|moeda }}</td><td colspan="2"></td></tr></tfoot>
+    </table></div></div>
+  </div>
+  <div class="col-lg-3">
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Resumo</h2>
+      <table class="table table-sm mb-0">{% for g, nome, v in totais %}<tr><td>{{ nome }}</td><td class="text-end text-nowrap">{{ v|moeda }}</td></tr>{% endfor %}
+        <tr class="fw-bold"><td>Total</td><td class="text-end text-nowrap">{{ c.valor_total|moeda }}</td></tr></table>
+    </div></div>
+    {% if c.status == 'aberta' and pode_faturar %}
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Lançar item</h2>
+      <form method="post" action="{% url 'internacao:conta_lancar' i.pk %}" class="d-grid gap-2">{% csrf_token %}
+        <select name="preco" class="form-select form-select-sm" aria-label="Da tabela de preços" id="selPreco">
+          <option value="">Da tabela de preços... (ou preencha abaixo)</option>
+          {% for p in precos %}<option value="{{ p.pk }}">{{ p.get_grupo_display }} · {{ p.descricao }} — {{ p.valor|moeda }}{% if p.operadora %} ({{ p.operadora }}){% endif %}</option>{% endfor %}
+        </select>
+        <div id="livre" class="d-grid gap-2">
+          <select name="grupo" class="form-select form-select-sm" aria-label="Grupo">{% for g, n in grupos %}{% if g != 'diaria' %}<option value="{{ g }}">{{ n }}</option>{% endif %}{% endfor %}</select>
+          <input name="descricao" class="form-control form-control-sm" placeholder="Descrição" aria-label="Descrição">
+          <div class="d-flex gap-2"><input name="codigo" class="form-control form-control-sm" placeholder="Código TUSS" aria-label="Código"><input name="tabela" class="form-control form-control-sm" style="max-width: 70px" placeholder="Tab." aria-label="Tabela"></div>
+        </div>
+        <div class="d-flex gap-2"><input name="quantidade" class="form-control form-control-sm" value="1" inputmode="decimal" aria-label="Quantidade" placeholder="Qtd."><input name="valor_unitario" class="form-control form-control-sm" inputmode="decimal" placeholder="Valor unit." aria-label="Valor unitário"></div>
+        <input type="date" name="data" class="form-control form-control-sm" aria-label="Data">
+        <select name="medico" class="form-select form-select-sm" aria-label="Profissional"><option value="">Profissional executante (honorários)</option>{% for m in medicos %}<option value="{{ m.pk }}">{{ m }}</option>{% endfor %}</select>
+        <button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Lançar</button>
+        <div class="form-text">Da tabela: o valor vem da tabela (preencha só para alterar). Diárias e farmácia entram sozinhas.</div>
+      </form>
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+(function () { var s = document.getElementById('selPreco'); if (!s) return;
+  function t() { document.getElementById('livre').classList.toggle('d-none', !!s.value); } s.addEventListener('change', t); t(); })();
+</script>{% endblock %}

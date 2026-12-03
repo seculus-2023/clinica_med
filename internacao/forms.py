@@ -25,7 +25,7 @@ class InternacaoForm(ClinicaModelForm):
     class Meta:
         model = Internacao
         fields = ['paciente', 'medico', 'data_admissao', 'carater', 'tipo', 'origem', 'cid', 'motivo', 'operadora',
-                  'plano', 'carteirinha', 'senha_autorizacao', 'dias_autorizados', 'previsao_alta', 'acompanhante',
+                  'plano', 'carteirinha', 'guia_operadora', 'senha_autorizacao', 'dias_autorizados', 'previsao_alta', 'acompanhante',
                   'acompanhante_documento', 'observacoes']
         widgets = {'paciente': Autocomplete('cadastros:api_pacientes', Paciente),
                    'cid': Autocomplete('cadastros:api_cid', Cid),
@@ -126,4 +126,28 @@ class LeitoForm(ClinicaModelForm):
                 self.add_error('ativo', 'Leito ocupado não pode ser inativado: dê alta ou transfira o paciente.')
             if d.get('unidade') and d['unidade'].pk != self.instance.unidade_id:
                 self.add_error('unidade', 'Leito ocupado não pode mudar de unidade.')
+        return d
+
+
+class PrecoHospitalarForm(ClinicaModelForm):
+    class Meta:
+        from .models import PrecoHospitalar
+        model = PrecoHospitalar
+        exclude = []
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from estoque.models import Produto
+        self.fields['produto'].queryset = Produto.objects.filter(clinica=self.clinica, ativo=True).filter(
+            categoria__in=('medicamento', 'material', 'insumo'))
+
+    def clean(self):
+        d = super().clean()
+        g = d.get('grupo')
+        if g == 'diaria' and not d.get('acomodacao'):
+            self.add_error('acomodacao', 'Informe a acomodação da diária.')
+        if g != 'diaria' and d.get('acomodacao'):
+            self.add_error('acomodacao', 'Acomodação só se aplica a diárias.')
+        if d.get('produto') and g not in ('medicamento', 'material', 'opme', 'gas'):
+            self.add_error('produto', 'Produto só se aplica a medicamentos, materiais, OPME e gases.')
         return d

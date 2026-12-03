@@ -10,7 +10,9 @@
     <a href="{% url 'internacao:mapa' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Mapa</a>
     <a href="{% url 'internacao:checagem' i.pk %}" class="btn btn-primary"><i class="bi bi-clipboard2-check"></i> Prescrição e checagem</a>
     {% if pode_prontuario %}<a href="{% url 'prontuario:paciente' i.paciente_id %}" class="btn btn-light border"><i class="bi bi-journal-medical"></i> Prontuário</a>{% endif %}
+    {% if pode_conta %}<a href="{% url 'internacao:conta' i.pk %}" class="btn btn-light border"><i class="bi bi-receipt"></i> Conta hospitalar</a>{% endif %}
     <a href="{% url 'internacao:imprimir' i.pk %}" target="_blank" class="btn btn-light border"><i class="bi bi-printer"></i> Imprimir</a>
+    {% if i.operadora %}<a href="{% url 'internacao:solicitacao_imprimir' i.pk %}" target="_blank" class="btn btn-light border"><i class="bi bi-file-earmark-text"></i> Guia de solicitação</a>{% endif %}
     {% if pode_editar %}<a href="{% url 'internacao:editar' i.pk %}" class="btn btn-light border"><i class="bi bi-pencil"></i> Editar dados</a>{% endif %}
   </div>
 </div>
@@ -29,7 +31,7 @@
         <dt class="col-sm-4">CID principal</dt><dd class="col-sm-8">{{ i.cid|default:"-" }}</dd>
         <dt class="col-sm-4">Motivo</dt><dd class="col-sm-8" style="white-space: pre-line">{{ i.motivo }}</dd>
         <dt class="col-sm-4">Convênio</dt><dd class="col-sm-8">{% if i.operadora %}{{ i.operadora }}{% if i.plano %} · {{ i.plano }}{% endif %}{% if i.carteirinha %} · cart. {{ i.carteirinha }}{% endif %}{% else %}Particular / SUS{% endif %}</dd>
-        {% if i.senha_autorizacao or i.dias_autorizados %}<dt class="col-sm-4">Autorização</dt><dd class="col-sm-8">{% if i.senha_autorizacao %}senha {{ i.senha_autorizacao }}{% endif %}{% if i.dias_autorizados %} · {{ i.dias_autorizados }} diária(s){% endif %}</dd>{% endif %}
+        {% if i.senha_autorizacao or i.dias_autorizados or i.guia_operadora %}<dt class="col-sm-4">Autorização</dt><dd class="col-sm-8">{% if i.guia_operadora %}guia {{ i.guia_operadora }} · {% endif %}{% if i.senha_autorizacao %}senha {{ i.senha_autorizacao }}{% endif %}{% if i.dias_autorizados %} · {{ i.dias_autorizados }} diária(s){% endif %}</dd>{% endif %}
         <dt class="col-sm-4">Previsão de alta</dt><dd class="col-sm-8">{{ i.previsao_alta|date:"d/m/Y"|default:"-" }}</dd>
         {% if i.acompanhante %}<dt class="col-sm-4">Acompanhante</dt><dd class="col-sm-8">{{ i.acompanhante }}{% if i.acompanhante_documento %} · {{ i.acompanhante_documento }}{% endif %}</dd>{% endif %}
         {% if i.observacoes %}<dt class="col-sm-4">Observações</dt><dd class="col-sm-8" style="white-space: pre-line">{{ i.observacoes }}</dd>{% endif %}

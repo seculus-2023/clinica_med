@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-br"><head><meta charset="utf-8"><title>Solicitação de internação - {{ i.paciente.nome }}</title>
+<style>
+body { font-family: Arial, sans-serif; font-size: 11.5px; color: #111; margin: 24px; }
+h1 { font-size: 15px; margin: 0; } h2 { font-size: 12px; margin: 14px 0 4px; background: #eee; padding: 3px 6px; }
+.grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid #999; border-bottom: 0; border-right: 0; }
+.c { border-right: 1px solid #999; border-bottom: 1px solid #999; padding: 3px 6px; min-height: 30px; }
+.c small { display: block; color: #555; font-size: 9.5px; } .w2 { grid-column: span 2; } .w4 { grid-column: span 4; } .w3 { grid-column: span 3; }
+.cab { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 6px; }
+.ass { margin-top: 46px; display: flex; gap: 48px; } .ass div { flex: 1; border-top: 1px solid #111; text-align: center; padding-top: 4px; }
+@media print { body { margin: 10mm; } }
+</style></head>
+<body onload="window.print()">
+<div class="cab"><div><h1>GUIA DE SOLICITAÇÃO DE INTERNAÇÃO</h1>Padrão TISS — para autorização da operadora</div>
+  <div style="text-align:right">Nº guia no prestador: <b>{{ i.numero }}</b>{% if i.guia_operadora %}<br>Nº guia na operadora: <b>{{ i.guia_operadora }}</b>{% endif %}</div></div>
+<h2>Operadora e beneficiário</h2>
+<div class="grade">
+  <div class="c w2"><small>Operadora</small>{{ i.operadora|default:"-" }}</div><div class="c"><small>Registro ANS</small>{{ i.operadora.registro_ans|default:"-" }}</div><div class="c"><small>Plano</small>{{ i.plano.nome|default:"-" }}</div>
+  <div class="c"><small>Nº da carteira</small>{{ i.carteirinha|default:"-" }}</div><div class="c w2"><small>Nome</small>{{ i.paciente.nome }}</div><div class="c"><small>Nascimento</small>{{ i.paciente.data_nascimento|date:"d/m/Y"|default:"-" }}</div>
+</div>
+<h2>Solicitante e hospital</h2>
+<div class="grade">
+  <div class="c w2"><small>Profissional solicitante</small>{{ i.medico }}</div><div class="c"><small>Conselho / nº / UF</small>{{ i.medico.registro_completo|default:"-" }}</div><div class="c"><small>CBO</small>{{ i.medico.cbo|default:"-" }}</div>
+  <div class="c w2"><small>Hospital</small>{{ c.nome }}</div><div class="c"><small>Código na operadora</small>{{ i.operadora.codigo_prestador|default:"-" }}</div><div class="c"><small>CNES</small>{{ c.cnes|default:"-" }}</div>
+</div>
+<h2>Dados da internação</h2>
+<div class="grade">
+  <div class="c"><small>Caráter</small>{% if i.carater == 'urgencia' %}2 - Urgência/emergência{% else %}1 - Eletivo{% endif %}</div>
+  <div class="c"><small>Tipo de internação</small>{{ i.get_tipo_display }}</div>
+  <div class="c"><small>Regime</small>{% if i.tipo == 'hospital_dia' %}2 - Hospital-dia{% else %}1 - Hospitalar{% endif %}</div>
+  <div class="c"><small>Diárias solicitadas</small>{{ i.dias_autorizados|default:"" }}</div>
+  <div class="c"><small>Data sugerida / admissão</small>{{ i.data_admissao|date:"d/m/Y" }}</div>
+  <div class="c"><small>CID principal</small>{{ i.cid.codigo|default:"-" }}</div>
+  <div class="c w2"><small>Acomodação</small>{{ i.leito.get_acomodacao_display }} ({{ i.leito }})</div>
+  <div class="c w4"><small>Indicação clínica</small>{{ i.motivo }}</div>
+</div>
+<h2>Procedimentos solicitados</h2>
+<div class="grade">
+  <div class="c"><small>Tabela</small>&nbsp;</div><div class="c w2"><small>Código / descrição</small>&nbsp;</div><div class="c"><small>Qtd.</small>&nbsp;</div>
+  <div class="c"><small>&nbsp;</small></div><div class="c w2"><small>&nbsp;</small></div><div class="c"><small>&nbsp;</small></div>
+</div>
+<h2>Autorização (preenchido pela operadora)</h2>
+<div class="grade">
+  <div class="c"><small>Data da autorização</small></div><div class="c"><small>Senha</small>{{ i.senha_autorizacao }}</div><div class="c"><small>Diárias autorizadas</small>{{ i.dias_autorizados|default:"" }}</div><div class="c"><small>Validade da senha</small></div>
+</div>
+<div class="ass"><div>{{ i.medico }}<br>Assinatura do médico solicitante</div><div>Assinatura do beneficiário ou responsável</div></div>
+<p style="margin-top:14px;font-size:10px;color:#555">Impresso em {% now "d/m/Y H:i" %}.</p>
+</body></html>

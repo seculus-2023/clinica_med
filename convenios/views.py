@@ -156,6 +156,8 @@ def guia_form(request, pk=None):
 def guia_imprimir(request, pk):
     g = get_object_or_404(GuiaTISS.objects.select_related('paciente', 'medico', 'operadora', 'plano'), pk=pk,
                           clinica=request.clinica)
+    if g.tipo == 'resumo_internacao' and g.conta_id:
+        return redirect('internacao:conta_imprimir', g.conta.internacao_id)
     return render(request, 'convenios/guia_imprimir.html', {'g': g, 'c': request.clinica})
 
 
@@ -182,13 +184,20 @@ def lotes(request):
         if not abertas.exists():
             messages.warning(request, f'Nenhuma guia aberta de {op} em {mes:02d}/{ano}.')
         else:
+            # o padrão TISS exige um tipo de guia por lote: um lote para cada tipo
+            criados = []
             with transaction.atomic():
-                lote = LoteTISS.objects.create(clinica=request.clinica, operadora=op, competencia=comp,
-                                               numero=proximo_lote(request.clinica))
-                n = abertas.update(lote=lote, status='em_lote')
-                lote.recalcular()
-            messages.success(request, f'Lote {lote.numero} criado com {n} guia(s).')
-            return redirect('convenios:lote', lote.pk)
+                for tipo in sorted(set(abertas.values_list('tipo', flat=True))):
+                    lote = LoteTISS.objects.create(clinica=request.clinica, operadora=op, competencia=comp,
+                                                   numero=proximo_lote(request.clinica))
+                    n = abertas.filter(tipo=tipo).update(lote=lote, status='em_lote')
+                    lote.recalcular()
+                    criados.append((lote, n, dict(GuiaTISS.TIPOS).get(tipo, tipo)))
+            for lote, n, nome in criados:
+                messages.success(request, f'Lote {lote.numero} criado com {n} guia(s) — {nome.lower()}.')
+            if len(criados) == 1:
+                return redirect('convenios:lote', criados[0][0].pk)
+            return redirect('convenios:lotes')
     pendentes = GuiaTISS.objects.filter(clinica=request.clinica, status='aberta').values(
         'operadora__nome').annotate(n=Count('id'), v=Sum('valor_total'))
     return render(request, 'convenios/lotes.html', {

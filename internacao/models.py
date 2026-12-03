@@ -1,5 +1,6 @@
 """Internação hospitalar: unidades, leitos, admissão, transferência e alta (com o histórico de ocupação)."""
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
@@ -97,6 +98,7 @@ class Internacao(ClinicaModel):
                                   related_name='+', verbose_name='Convênio', help_text='Vazio = particular / SUS')
     plano = models.ForeignKey('convenios.Plano', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     carteirinha = models.CharField('Nº carteirinha', max_length=50, blank=True)
+    guia_operadora = models.CharField('Nº da guia de solicitação na operadora', max_length=20, blank=True)
     senha_autorizacao = models.CharField('Senha de autorização', max_length=40, blank=True)
     dias_autorizados = models.PositiveIntegerField('Diárias autorizadas', null=True, blank=True)
     acompanhante = models.CharField(max_length=150, blank=True)
@@ -297,3 +299,118 @@ class Dose(ClinicaModel):
     @property
     def atrasada(self):
         return self.status == 'pendente' and self.horario < timezone.now() - timedelta(minutes=self.ATRASO_MIN)
+
+
+# ====================================================================== conta hospitalar
+GRUPOS_CONTA = [('diaria', 'Diárias'), ('taxa', 'Taxas e aluguéis'), ('procedimento', 'Procedimentos e honorários'),
+                ('medicamento', 'Medicamentos'), ('material', 'Materiais'), ('gas', 'Gases medicinais'),
+                ('opme', 'OPME'), ('outro', 'Outros')]
+# tabela TISS padrão de cada grupo (18 diárias/taxas, 19 materiais, 20 medicamentos, 22 procedimentos, 00 própria)
+TABELA_GRUPO = {'diaria': '18', 'taxa': '18', 'procedimento': '22', 'medicamento': '20', 'material': '19',
+                'gas': '18', 'opme': '19', 'outro': '00'}
+
+
+class PrecoHospitalar(ClinicaModel):
+    """Tabela de preços da conta hospitalar (por convênio ou padrão/particular)."""
+    grupo = models.CharField(max_length=12, choices=GRUPOS_CONTA, default='diaria')
+    descricao = models.CharField('Descrição', max_length=150)
+    codigo = models.CharField('Código (TUSS)', max_length=12, blank=True)
+    tabela = models.CharField('Tabela TISS', max_length=2, blank=True,
+                              help_text='18 diárias/taxas, 19 materiais, 20 medicamentos, 22 procedimentos, '
+                                        '00 tabela própria. Vazio = padrão do grupo.')
+    acomodacao = models.CharField('Acomodação (diárias)', max_length=12, choices=Leito.ACOMODACOES, blank=True,
+                                  help_text='Para diárias: a diária desta acomodação.')
+    produto = models.ForeignKey('estoque.Produto', on_delete=models.CASCADE, null=True, blank=True,
+                                related_name='precos_hospitalares',
+                                help_text='Para medicamentos e materiais: preço deste produto na conta.')
+    operadora = models.ForeignKey('convenios.Operadora', on_delete=models.CASCADE, null=True, blank=True,
+                                  related_name='precos_hospitalares', verbose_name='Convênio',
+                                  help_text='Vazio = preço padrão (particular e convênios sem preço próprio).')
+    valor = models.DecimalField('Valor (R$)', max_digits=12, decimal_places=2)
+    ativo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['grupo', 'descricao']
+        verbose_name = 'Preço hospitalar'
+        verbose_name_plural = 'Tabela de preços hospitalar'
+
+    def __str__(self):
+        return f'{self.get_grupo_display()} · {self.descricao}'
+
+    @property
+    def tabela_tiss(self):
+        return self.tabela or TABELA_GRUPO.get(self.grupo, '00')
+
+
+class ContaHospitalar(ClinicaModel):
+    STATUS = [('aberta', 'Aberta'), ('fechada', 'Fechada (conferida)'), ('faturada', 'Faturada')]
+    internacao = models.OneToOneField(Internacao, on_delete=models.CASCADE, related_name='conta')
+    operadora = models.ForeignKey('convenios.Operadora', on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name='+', verbose_name='Convênio')
+    plano = models.ForeignKey('convenios.Plano', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    status = models.CharField(max_length=10, choices=STATUS, default='aberta')
+    valor_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    atualizada_em = models.DateTimeField(null=True, blank=True)
+    fechada_em = models.DateTimeField(null=True, blank=True)
+    fechada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    faturada_em = models.DateTimeField(null=True, blank=True)
+    lancamento = models.ForeignKey('financeiro.Lancamento', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    observacoes = models.TextField('Observações', blank=True)
+
+    class Meta:
+        ordering = ['-criado_em']
+        verbose_name = 'Conta hospitalar'
+        verbose_name_plural = 'Contas hospitalares'
+
+    def __str__(self):
+        return f'Conta da internação nº {self.internacao.numero}'
+
+    @property
+    def particular(self):
+        return self.operadora_id is None
+
+    def recalcular(self):
+        self.valor_total = self.itens.aggregate(s=models.Sum('valor_total'))['s'] or 0
+        self.save(update_fields=['valor_total', 'atualizado_em'])
+
+    def totais(self):
+        """{grupo: total} na ordem dos grupos."""
+        somas = dict(self.itens.values_list('grupo').annotate(s=models.Sum('valor_total')))
+        return [(g, nome, somas[g]) for g, nome in GRUPOS_CONTA if somas.get(g)]
+
+
+class ItemConta(models.Model):
+    ORIGENS = [('diaria', 'Diária automática'), ('farmacia', 'Farmácia (dispensação)'), ('manual', 'Lançamento manual')]
+    conta = models.ForeignKey(ContaHospitalar, on_delete=models.CASCADE, related_name='itens')
+    grupo = models.CharField(max_length=12, choices=GRUPOS_CONTA)
+    data = models.DateField(default=timezone.localdate)
+    codigo = models.CharField('Código', max_length=12, blank=True)
+    tabela = models.CharField('Tabela TISS', max_length=2, blank=True)
+    descricao = models.CharField('Descrição', max_length=150)
+    unidade = models.CharField(max_length=20, blank=True)
+    quantidade = models.DecimalField(max_digits=12, decimal_places=2, default=1)
+    valor_unitario = models.DecimalField('Valor unitário (R$)', max_digits=12, decimal_places=2, default=0)
+    valor_total = models.DecimalField(max_digits=14, decimal_places=2, default=0, editable=False)
+    origem = models.CharField(max_length=10, choices=ORIGENS, default='manual')
+    acomodacao = models.CharField(max_length=12, blank=True)
+    item_dispensacao = models.OneToOneField('farmacia.ItemDispensacao', on_delete=models.SET_NULL, null=True,
+                                            blank=True, related_name='item_conta')
+    medico = models.ForeignKey(Medico, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+                               verbose_name='Profissional executante')
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+
+    class Meta:
+        ordering = ['grupo', 'data', 'id']
+        verbose_name = 'Item da conta'
+
+    def __str__(self):
+        return f'{self.descricao} ({self.quantidade})'
+
+    def save(self, *args, **kwargs):
+        self.valor_total = ((self.quantidade or 0) * (self.valor_unitario or 0)).quantize(Decimal('0.01'))
+        if not self.tabela:
+            self.tabela = TABELA_GRUPO.get(self.grupo, '00')
+        super().save(*args, **kwargs)

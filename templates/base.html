@@ -155,6 +155,8 @@
         <div class="itens">
           <a class="item {% ativo '/convenios/guias' '/convenios/lotes' '/convenios/glosas' %}" href="{% url 'convenios:guias' %}"><i class="bi bi-file-earmark-medical"></i>Faturamento TISS</a>
           <a class="item {% ativo '/convenios/operadoras' '/convenios/planos' '/convenios/precos' %}" href="{% url 'convenios:operadora_list' %}"><i class="bi bi-building-check"></i>Convênios</a>
+          <a class="item {% ativo '/internacao/contas' %}" href="{% url 'internacao:contas' %}"><i class="bi bi-receipt"></i>Contas hospitalares</a>
+          <a class="item {% ativo '/internacao/precos' %}" href="{% url 'internacao:preco_list' %}"><i class="bi bi-tags"></i>Preços hospitalares</a>
         </div>
       </details>
       {% endif %}

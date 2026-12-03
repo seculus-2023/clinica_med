@@ -1,0 +1,38 @@
+{% load clinica_tags %}<!DOCTYPE html>
+<html lang="pt-br"><head><meta charset="utf-8"><title>Conta hospitalar - {{ i.paciente.nome }}</title>
+<style>
+body { font-family: Arial, sans-serif; font-size: 11.5px; color: #111; margin: 24px; }
+h1 { font-size: 16px; margin: 0; } table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+td, th { border: 1px solid #aaa; padding: 3px 6px; text-align: left; vertical-align: top; } th { background: #eee; }
+.r { text-align: right; } .grupo td { background: #f5f5f5; font-weight: bold; }
+.cab { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 6px; }
+.info { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; }
+.ass { margin-top: 46px; display: flex; gap: 48px; } .ass div { flex: 1; border-top: 1px solid #111; text-align: center; padding-top: 4px; }
+@media print { body { margin: 10mm; } }
+</style></head>
+<body onload="window.print()">
+<div class="cab"><div><h1>{{ i.clinica.nome }}</h1>{% if i.clinica.cnes %}CNES {{ i.clinica.cnes }}{% endif %}</div>
+  <div class="r"><b>{% if guia %}GUIA DE RESUMO DE INTERNAÇÃO{% else %}CONTA HOSPITALAR{% endif %}</b><br>Internação nº {{ i.numero }}{% if guia %} · guia {{ guia.numero_guia }}{% endif %}<br>{{ c.get_status_display }}</div></div>
+<div class="info">
+  <div><b>Paciente:</b> {{ i.paciente.nome }}{% if i.paciente.cpf %} · CPF {{ i.paciente.cpf }}{% endif %}</div>
+  <div><b>Convênio:</b> {% if c.operadora %}{{ c.operadora }}{% if c.operadora.registro_ans %} (ANS {{ c.operadora.registro_ans }}){% endif %}{% if c.plano %} · {{ c.plano.nome }}{% endif %}{% else %}Particular{% endif %}</div>
+  <div><b>Carteirinha:</b> {{ i.carteirinha|default:"-" }}{% if i.senha_autorizacao %} · senha {{ i.senha_autorizacao }}{% endif %}{% if i.guia_operadora %} · guia op. {{ i.guia_operadora }}{% endif %}</div>
+  <div><b>Médico responsável:</b> {{ i.medico }}{% if i.medico.registro_completo %} ({{ i.medico.registro_completo }}){% endif %}</div>
+  <div><b>Internação:</b> {{ i.data_admissao|date:"d/m/Y H:i" }} a {{ i.data_saida|date:"d/m/Y H:i"|default:"(internado)" }} · {{ i.get_carater_display }} · {{ i.get_tipo_display }}</div>
+  <div><b>Saída:</b> {{ i.get_tipo_saida_display|default:"-" }} · <b>CID:</b> {{ i.cid_saida|default:i.cid|default:"-" }}</div>
+</div>
+<table>
+  <tr><th style="width:8%">Data</th><th>Descrição</th><th style="width:12%">Tabela / código</th><th class="r" style="width:8%">Qtd.</th><th class="r" style="width:11%">Unitário</th><th class="r" style="width:12%">Total</th></tr>
+  {% regroup itens by get_grupo_display as grupos_itens %}
+  {% for g in grupos_itens %}<tr class="grupo"><td colspan="6">{{ g.grouper }}</td></tr>
+    {% for it in g.list %}<tr><td>{{ it.data|date:"d/m/Y" }}</td><td>{{ it.descricao }}{% if it.medico %} — {{ it.medico }}{% endif %}</td><td>{{ it.tabela }}{% if it.codigo %} · {{ it.codigo }}{% endif %}</td>
+      <td class="r">{{ it.quantidade|floatformat:"-2" }}</td><td class="r">{{ it.valor_unitario|moeda }}</td><td class="r">{{ it.valor_total|moeda }}</td></tr>{% endfor %}
+  {% endfor %}
+</table>
+<table style="width: 50%; margin-left: auto;">
+  {% for g, nome, v in totais %}<tr><td>{{ nome }}</td><td class="r">{{ v|moeda }}</td></tr>{% endfor %}
+  <tr><th>Total geral</th><th class="r">{{ c.valor_total|moeda }}</th></tr>
+</table>
+<div class="ass"><div>{{ i.medico }}<br>Médico responsável</div><div>Faturamento / auditoria</div><div>Paciente ou responsável</div></div>
+<p style="margin-top:14px;font-size:10px;color:#555">Impresso em {% now "d/m/Y H:i" %}.</p>
+</body></html>

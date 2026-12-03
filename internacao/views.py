@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from django.contrib import messages
 from django.db.models import Q
@@ -123,7 +124,7 @@ def detalhe(request, pk):
         'prescricao': i.prescricoes.filter(status='ativa').prefetch_related('itens__medicamento').first(),
         'pendentes': i.doses.filter(status='pendente', horario__lt=timezone.now() - timedelta(minutes=30)).count()
         if i.ativa else 0,
-        'prescritor': _prescritor(request),
+        'prescritor': _prescritor(request), 'pode_conta': _pode_ver_conta(request),
         'alta_form': AltaForm(initial={'cid_saida': i.cid_id})})
 
 
@@ -477,3 +478,191 @@ def prescricao_imprimir(request, pk):
                                                             'medico'), clinica=request.clinica, pk=pk)
     itens = p.itens.select_related('medicamento').prefetch_related('doses')
     return render(request, 'internacao/prescricao_imprimir.html', {'p': p, 'i': p.internacao, 'itens': itens})
+
+
+# ====================================================================== conta hospitalar
+def _pode_ver_conta(request):
+    return tem_permissao(request, 'convenios') or tem_permissao(request, 'internacao')
+
+
+def _pode_faturar(request):
+    return tem_permissao(request, 'convenios', 'editar')
+
+
+def _exigir(request, editar=False):
+    if not request.user.is_authenticated:
+        return redirect('contas:login')
+    if getattr(request, 'clinica', None) is None:
+        return redirect('contas:selecionar_clinica')
+    if not (_pode_faturar(request) if editar else _pode_ver_conta(request)):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+    return None
+
+
+def _dec(txt):
+    from cadastros.importacao import decimal_br
+    return decimal_br(txt)
+
+
+def conta(request, pk):
+    from . import conta as cs
+    from .models import GRUPOS_CONTA
+    resp = _exigir(request)
+    if resp:
+        return resp
+    i = _internacao(request, pk)
+    c = cs.obter(i)
+    if c.status == 'aberta' and _pode_faturar(request):
+        cs.atualizar(c, request.user)
+        c.refresh_from_db()
+    itens = c.itens.select_related('medico', 'item_dispensacao__dispensacao', 'usuario')
+    erros, avisos = cs.pendencias(c)
+    from .models import PrecoHospitalar
+    return render(request, 'internacao/conta.html', {
+        'i': i, 'c': c, 'itens': itens, 'totais': c.totais(), 'erros': erros, 'avisos': avisos,
+        'pode_faturar': _pode_faturar(request), 'grupos': GRUPOS_CONTA,
+        'precos': PrecoHospitalar.objects.filter(clinica=request.clinica, ativo=True).exclude(grupo='diaria')
+        .filter(Q(operadora__isnull=True) | Q(operadora=c.operadora_id)).order_by('grupo', 'descricao'),
+        'medicos': Medico.objects.filter(clinica=request.clinica, ativo=True),
+        'guia': getattr(c, 'guia', None)})
+
+
+@require_POST
+def conta_acao(request, pk):
+    from . import conta as cs
+    resp = _exigir(request, editar=True)
+    if resp:
+        return resp
+    i = _internacao(request, pk)
+    c = cs.obter(i)
+    acao = request.POST.get('acao')
+    try:
+        if acao == 'atualizar':
+            cs.atualizar(c, request.user)
+            messages.success(request, 'Conta atualizada (diárias e farmácia).')
+        elif acao == 'fechar':
+            cs.fechar(c, request.user)
+            messages.success(request, 'Conta fechada e conferida.')
+        elif acao == 'reabrir':
+            cs.reabrir(c)
+            messages.success(request, 'Conta reaberta.')
+        elif acao == 'faturar':
+            cs.faturar(c, request.user)
+            c.refresh_from_db()
+            if c.operadora_id:
+                messages.success(request, f'Guia TISS de resumo de internação nº {c.guia.numero_guia} gerada: '
+                                          'ela entra no próximo lote do convênio (Convênios e TISS › Lotes).')
+            else:
+                messages.success(request, 'Conta a receber gerada no financeiro.')
+        elif acao == 'estornar':
+            cs.estornar_faturamento(c)
+            messages.success(request, 'Faturamento desfeito: a conta voltou para "fechada".')
+        else:
+            raise ErroInternacao('Ação inválida.')
+    except ErroInternacao as e:
+        messages.error(request, str(e))
+    return redirect('internacao:conta', i.pk)
+
+
+@require_POST
+def conta_lancar(request, pk):
+    from . import conta as cs
+    from .models import PrecoHospitalar
+    resp = _exigir(request, editar=True)
+    if resp:
+        return resp
+    i = _internacao(request, pk)
+    c = cs.obter(i)
+    P = request.POST
+    try:
+        p = PrecoHospitalar.objects.filter(clinica=request.clinica, pk=P.get('preco') or 0).first()
+        medico = Medico.objects.filter(clinica=request.clinica, pk=P.get('medico') or 0).first()
+        data = parse_date(P.get('data', '') or '')
+        qtd = _dec(P.get('quantidade')) or Decimal('1')
+        if p:
+            valor = _dec(P.get('valor_unitario'))
+            cs.lancar(c, request.user, p.grupo, p.descricao, qtd, p.valor if valor is None else valor, data,
+                      p.codigo, p.tabela_tiss, medico)
+        else:
+            cs.lancar(c, request.user, P.get('grupo', ''), P.get('descricao', ''), qtd,
+                      _dec(P.get('valor_unitario')), data, P.get('codigo', ''), P.get('tabela', ''), medico)
+        messages.success(request, 'Item lançado na conta.')
+    except ErroInternacao as e:
+        messages.error(request, str(e))
+    return redirect('internacao:conta', i.pk)
+
+
+@require_POST
+def conta_item(request, pk, item_pk):
+    from . import conta as cs
+    from .models import ItemConta
+    resp = _exigir(request, editar=True)
+    if resp:
+        return resp
+    i = _internacao(request, pk)
+    it = get_object_or_404(ItemConta, conta__internacao=i, pk=item_pk)
+    try:
+        if request.POST.get('acao') == 'remover':
+            cs.remover(it)
+            messages.success(request, 'Item removido.')
+        else:
+            qtd = _dec(request.POST.get('quantidade')) if 'quantidade' in request.POST else None
+            cs.ajustar(it, qtd, _dec(request.POST.get('valor_unitario')))
+            messages.success(request, 'Item ajustado.')
+    except ErroInternacao as e:
+        messages.error(request, str(e))
+    return redirect('internacao:conta', i.pk)
+
+
+def conta_imprimir(request, pk):
+    from . import conta as cs
+    resp = _exigir(request)
+    if resp:
+        return resp
+    i = _internacao(request, pk)
+    c = cs.obter(i)
+    return render(request, 'internacao/conta_imprimir.html', {
+        'i': i, 'c': c, 'itens': c.itens.select_related('medico'), 'totais': c.totais(),
+        'guia': getattr(c, 'guia', None)})
+
+
+def contas(request):
+    from .models import ContaHospitalar
+    resp = _exigir(request)
+    if resp:
+        return resp
+    status = request.GET.get('status', '')
+    qs = (ContaHospitalar.objects.filter(clinica=request.clinica)
+          .select_related('internacao__paciente', 'internacao__leito__unidade', 'operadora'))
+    if status in dict(ContaHospitalar.STATUS):
+        qs = qs.filter(status=status)
+    # internações encerradas ainda sem conta
+    sem_conta = (Internacao.objects.filter(clinica=request.clinica, status='encerrada', conta__isnull=True)
+                 .select_related('paciente', 'operadora')[:50])
+    return render(request, 'internacao/contas.html', {
+        'contas': qs[:300], 'status': status, 'opcoes': ContaHospitalar.STATUS, 'sem_conta': sem_conta,
+        'total': sum((x.valor_total for x in qs[:300]), Decimal('0'))})
+
+
+@acesso('internacao')
+def solicitacao_imprimir(request, pk):
+    i = _internacao(request, pk)
+    return render(request, 'internacao/solicitacao_imprimir.html', {'i': i, 'c': request.clinica})
+
+
+class PrecoHospitalarCrud(Crud):
+    from .forms import PrecoHospitalarForm as _F
+    from .models import PrecoHospitalar as _M
+    model, form_class = _M, _F
+    modulo = 'convenios'
+    nome, nome_plural, url, icone = 'Preço hospitalar', 'Tabela de preços hospitalar', 'internacao:preco', \
+        'bi-tags'
+    descricao = ('Diárias por acomodação, taxas, procedimentos, gases e preços de medicamentos/materiais na conta. '
+                 'Preço com convênio vale só para ele; sem convênio é o padrão (particular e demais convênios).')
+    colunas = [('grupo', 'Grupo'), ('descricao', 'Descrição'), ('acomodacao', 'Acomodação'), ('produto', 'Produto'),
+               ('codigo', 'Código'), ('tabela_tiss', 'Tabela'), ('operadora', 'Convênio'), ('valor', 'Valor', 'moeda'),
+               ('ativo', 'Ativo')]
+    busca = ['descricao', 'codigo', 'produto__nome']
+    from .models import GRUPOS_CONTA as _G
+    filtros = [('grupo', 'Grupo', list(_G))]

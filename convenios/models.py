@@ -119,12 +119,13 @@ class LoteTISS(ClinicaModel):
 
 
 class GuiaTISS(ClinicaModel):
-    TIPOS = [('consulta', 'Guia de consulta'), ('sp_sadt', 'Guia SP/SADT')]
+    TIPOS = [('consulta', 'Guia de consulta'), ('sp_sadt', 'Guia SP/SADT'),
+             ('resumo_internacao', 'Resumo de internação')]
     STATUS = [('aberta', 'Aberta (a faturar)'), ('em_lote', 'Em lote'), ('enviada', 'Enviada'),
               ('paga', 'Paga'), ('glosa_parcial', 'Glosa parcial'), ('glosada', 'Glosada'), ('cancelada', 'Cancelada')]
     TIPO_CONSULTA = [('1', 'Primeira consulta'), ('2', 'Retorno'), ('3', 'Pré-natal'), ('4', 'Por encaminhamento')]
     CARATER = [('1', 'Eletivo'), ('2', 'Urgência/emergência')]
-    tipo = models.CharField(max_length=10, choices=TIPOS, default='consulta')
+    tipo = models.CharField(max_length=20, choices=TIPOS, default='consulta')
     agendamento = models.OneToOneField('agenda.Agendamento', on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='guia', editable=False)
     paciente = models.ForeignKey('cadastros.Paciente', on_delete=models.PROTECT, related_name='guias')
@@ -134,6 +135,8 @@ class GuiaTISS(ClinicaModel):
     plano = models.ForeignKey(Plano, on_delete=models.SET_NULL, null=True, blank=True)
     lote = models.ForeignKey(LoteTISS, on_delete=models.SET_NULL, null=True, blank=True, related_name='guias',
                              editable=False)
+    conta = models.OneToOneField('internacao.ContaHospitalar', on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='guia', editable=False, verbose_name='Conta hospitalar')
     numero_guia = models.CharField('Nº da guia no prestador', max_length=20)
     numero_guia_operadora = models.CharField('Nº da guia na operadora', max_length=20, blank=True)
     senha = models.CharField('Senha de autorização', max_length=20, blank=True)
