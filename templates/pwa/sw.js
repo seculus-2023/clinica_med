@@ -1,5 +1,5 @@
-/* Service worker MedAccess v{{ versao }} */
-const VERSAO = 'medaccess-{{ versao }}';
+/* Service worker MedSeculus v{{ versao }} */
+const VERSAO = 'medseculus-{{ versao }}';
 const ESTATICO = VERSAO + '-static';
 const PRECACHE = [
   '/offline/',

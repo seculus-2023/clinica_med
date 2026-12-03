@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load clinica_tags %}
+{% block titulo %}Minha escala{% endblock %}
+{% block conteudo %}
+<div class="page-head"><div><h1><i class="bi bi-person-circle"></i>Minha escala</h1><p>Seus plantões nas escalas publicadas, desta semana em diante.</p></div></div>
+{% if perm|pode:"escala" %}{% include "escala/_abas.html" %}{% endif %}
+{% if not prof %}
+<div class="card"><div class="card-body vazio"><i class="bi bi-person-x fs-1 d-block mb-2"></i>Seu usuário não está ligado a um profissional da equipe de enfermagem.<br>Peça à coordenação para selecionar o seu usuário no cadastro da equipe.</div></div>
+{% else %}
+<div class="row g-3 mb-3">{% for mes, h in horas %}<div class="col-sm-6 col-lg-3"><div class="card kpi"><div class="ic ic-teal"><i class="bi bi-hourglass-split"></i></div><div><div class="v">{{ h|floatformat:"-1" }}h</div><div class="l">{{ mes|date:"F" }} · carga {{ prof.carga_mensal }}h</div></div></div></div>{% endfor %}</div>
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
+  <thead><tr><th>Dia</th><th>Setor</th><th>Turno</th><th>Horário</th><th></th></tr></thead>
+  <tbody>{% for a in alocs %}<tr class="{% if a.data == hoje %}table-success{% elif a.data < hoje %}text-muted{% endif %}">
+    <td class="text-nowrap fw-semibold">{{ a.data|date:"D d/m" }}</td><td>{{ a.escala.setor.nome }}</td>
+    <td>{% if a.turno_id %}<span class="badge text-white" style="background: {{ a.turno.cor }}">{{ a.turno.sigla }}</span> {{ a.turno.nome }}{% else %}{{ a.get_ausencia_display }}{% endif %}</td>
+    <td class="text-nowrap">{% if a.turno_id %}{{ a.turno.inicio|time:"H:i" }}–{{ a.turno.fim|time:"H:i" }}{% else %}-{% endif %}</td>
+    <td>{% if a.falta %}<span class="badge text-bg-danger">Falta</span>{% elif a.cobertura %}<span class="badge text-bg-info">Cobertura</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5"><div class="vazio"><i class="bi bi-calendar"></i>Nenhum plantão publicado para os próximos dias.</div></td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endif %}
+{% endblock %}

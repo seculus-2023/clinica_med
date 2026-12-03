@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}Horas do mês{% endblock %}
+{% block conteudo %}
+<div class="page-head"><div><h1><i class="bi bi-hourglass-split"></i>Horas do mês</h1><p>Horas escaladas por profissional em todos os setores, para conferência da folha (faltas não contam).</p></div>
+  <button class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button></div>
+{% include "escala/_abas.html" %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <a href="?mes={{ anterior|date:'Y-m' }}" class="btn btn-light border" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+  <form><input type="month" name="mes" value="{{ comp|date:'Y-m' }}" class="form-control" onchange="this.form.submit()" aria-label="Mês"></form>
+  <a href="?mes={{ proximo|date:'Y-m' }}" class="btn btn-light border" aria-label="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+  <h2 class="h5 mb-0 ms-2">{{ comp|date:"F \d\e Y" }}</h2>
+</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Profissional</th><th>Categoria</th><th>Setores</th><th class="text-end">Plantões</th><th class="text-end">Horas</th><th class="text-end">Noturnas (22h–5h)</th><th class="text-end">Carga</th><th class="text-end">Saldo</th><th class="text-end">Faltas</th><th>Ausências</th></tr></thead>
+  <tbody>{% for r in linhas %}<tr>
+    <td class="fw-semibold">{{ r.p.nome }}</td><td>{{ r.p.get_categoria_display }}</td><td class="small">{{ r.setores }}</td>
+    <td class="text-end">{{ r.plantoes }}</td><td class="text-end">{{ r.horas|floatformat:"-1" }}h</td><td class="text-end">{{ r.noturnas|floatformat:"-1" }}h</td>
+    <td class="text-end">{{ r.p.carga_mensal }}h</td>
+    <td class="text-end fw-semibold {% if r.saldo > 0 %}text-danger{% elif r.saldo < 0 %}text-primary{% endif %}">{% if r.saldo > 0 %}+{% endif %}{{ r.saldo|floatformat:"-1" }}h</td>
+    <td class="text-end">{% if r.faltas %}<span class="text-danger">{{ r.faltas }}</span>{% else %}0{% endif %}</td><td class="small">{{ r.ausencias|default:"-" }}</td></tr>
+  {% empty %}<tr><td colspan="10"><div class="vazio"><i class="bi bi-hourglass"></i>Nenhum plantão neste mês.</div></td></tr>{% endfor %}</tbody>
+  {% if linhas %}<tfoot><tr class="fw-bold"><td colspan="4" class="text-end">Total</td><td class="text-end">{{ total|floatformat:"-1" }}h</td><td class="text-end">{{ noturnas|floatformat:"-1" }}h</td><td colspan="4"></td></tr></tfoot>{% endif %}
+</table></div></div>
+<p class="small text-muted mt-2">Saldo positivo = horas acima da carga mensal (possível hora extra); negativo = horas a completar.</p>
+{% endblock %}

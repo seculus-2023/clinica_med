@@ -1,4 +1,4 @@
-"""Configurações do sistema MedAccess - Gestão de Clínicas."""
+"""Configurações do sistema MedSeculus - Gestão de Clínicas."""
 import os
 from pathlib import Path
 
@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     'farmacia',
     'consultorio',
     'internacao',
+    'escala',
     'painel',
 ]
 
@@ -163,7 +164,7 @@ EMAIL_PORT = int(env('EMAIL_PORT', '587'))
 EMAIL_HOST_USER = env('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = env('EMAIL_USE_TLS', '1') == '1'
-DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', 'MedAccess <nao-responda@medaccess.local>')
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', 'MedSeculus <nao-responda@medseculus.local>')
 
 # URL pública usada nos links de confirmação enviados aos pacientes
 SITE_URL = env('SITE_URL', 'http://localhost:8000').rstrip('/')
@@ -174,14 +175,14 @@ AUTO_LEMBRETES_INTERVALO_MIN = int(env('AUTO_LEMBRETES_INTERVALO_MIN', '10'))
 # Envio de notificações em segundo plano (thread). Desligado nos testes.
 NOTIFICACOES_ASSINCRONAS = env('NOTIFICACOES_ASSINCRONAS', '1') == '1'
 
-PWA_VERSAO = '1.1.4'
+PWA_VERSAO = '1.1.5'
 
 # ---- Venda do sistema para outras clínicas (SaaS) ----
 SAAS_ATIVO = env('SAAS_ATIVO', '0') == '1'                 # ativa planos, limites, faturas e bloqueio
 SAAS_CADASTRO_ABERTO = env('SAAS_CADASTRO_ABERTO', '0') == '1'   # página pública /assinatura/cadastro/
-SAAS_NOME = env('SAAS_NOME', 'MedAccess')
+SAAS_NOME = env('SAAS_NOME', 'MedSeculus')
 SAAS_PIX_CHAVE = env('SAAS_PIX_CHAVE', '')                 # chave PIX que recebe as mensalidades
-SAAS_PIX_NOME = env('SAAS_PIX_NOME', 'MedAccess')
+SAAS_PIX_NOME = env('SAAS_PIX_NOME', 'MedSeculus')
 SAAS_PIX_CIDADE = env('SAAS_PIX_CIDADE', 'Sao Paulo')
 
 # ---- Produção (HTTPS): ativado automaticamente com DJANGO_DEBUG=0 ----

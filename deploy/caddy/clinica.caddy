@@ -1,4 +1,4 @@
-# Blocos do MedAccess (clinica) para o Caddyfile do servidor
+# Blocos do MedSeculus (clinica) para o Caddyfile do servidor
 # (C:\webapps\caddy\Caddyfile, o mesmo do Site e do BolsaTrader).
 # O Django da clinica roda so internamente em 127.0.0.1:18003
 # (deploy\iniciar_clinica.bat). O Caddy cuida do HTTPS.

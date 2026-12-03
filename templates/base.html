@@ -2,7 +2,7 @@
 <html lang="pt-br" data-theme="light">
 <head>
   {% include "_head.html" %}
-  <title>{% block titulo %}MedAccess{% endblock %} | {{ request.clinica.nome|default:"MedAccess" }}</title>
+  <title>{% block titulo %}MedSeculus{% endblock %} | {{ request.clinica.nome|default:"MedSeculus" }}</title>
   {% block head %}{% endblock %}
   <script>try { if (localStorage.getItem('menuRecolhido') === '1') { document.documentElement.classList.add('menu-recolhido'); } } catch (e) {}</script>
 </head>
@@ -11,7 +11,7 @@
   <aside class="sidebar" aria-label="Menu principal">
     <a class="brand" href="{% url 'painel:inicio' %}">
       <img src="{% if request.clinica.logo %}{{ request.clinica.logo.url }}{% else %}{% static 'icons/icon-192.png' %}{% endif %}" alt="">
-      <span><b>MedAccess</b><small>{{ request.clinica.nome|default:"" }}</small></span>
+      <span><b>MedSeculus</b><small>{{ request.clinica.nome|default:"" }}</small></span>
     </a>
     <nav>
       {% if modo_medico %}
@@ -42,6 +42,22 @@
           {% if perm|edita:'internacao' %}
           <a class="item {% ativo '/internacao/unidades' %}" href="{% url 'internacao:unidade_list' %}"><i class="bi bi-building"></i>Unidades de internação</a>
           <a class="item {% ativo '/internacao/leitos' %}" href="{% url 'internacao:leito_list' %}"><i class="bi bi-hospital"></i>Leitos</a>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+      {% if perm|pode:'escala' %}
+      <details class="grupo" name="menu">
+        <summary><i class="bi bi-calendar3-week"></i><span>Escala de enfermagem</span><i class="bi bi-chevron-down seta"></i></summary>
+        <div class="itens">
+          <a class="item {% if request.resolver_match.namespace == 'escala' and request.resolver_match.url_name in 'escalas,grade' %}active{% endif %}" href="{% url 'escala:escalas' %}"><i class="bi bi-calendar3-week"></i>Escalas do mês</a>
+          <a class="item {% ativo '/escala/plantao' %}" href="{% url 'escala:plantao' %}"><i class="bi bi-person-check"></i>Plantão do dia</a>
+          <a class="item {% ativo '/escala/minha' %}" href="{% url 'escala:minha' %}"><i class="bi bi-person-circle"></i>Minha escala</a>
+          <a class="item {% ativo '/escala/horas' %}" href="{% url 'escala:horas' %}"><i class="bi bi-hourglass-split"></i>Horas do mês</a>
+          {% if perm|edita:'escala' %}
+          <a class="item {% ativo '/escala/profissionais' %}" href="{% url 'escala:profissional_list' %}"><i class="bi bi-person-badge"></i>Equipe de enfermagem</a>
+          <a class="item {% ativo '/escala/turnos' %}" href="{% url 'escala:turno_list' %}"><i class="bi bi-clock"></i>Turnos</a>
+          <a class="item {% ativo '/escala/setores' %}" href="{% url 'escala:setor_list' %}"><i class="bi bi-diagram-3"></i>Setores da escala</a>
           {% endif %}
         </div>
       </details>

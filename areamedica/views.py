@@ -236,7 +236,7 @@ def chamar(request, pk):
 def manifest(request):
     icone = static('icons/icon-192.png')
     return JsonResponse({
-        'name': 'MedAccess Médico - Minha agenda',
+        'name': 'MedSeculus Médico - Minha agenda',
         'short_name': 'Minha agenda',
         'description': 'Pacientes da agenda do médico, chegada e atendimento.',
         'id': '/medico/',

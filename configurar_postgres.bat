@@ -1,5 +1,5 @@
 @echo off
-title MedAccess - Configurar banco PostgreSQL
+title MedSeculus - Configurar banco PostgreSQL
 cd /d %~dp0
 set "PY=python"
 if exist ".venv\Scripts\python.exe" set "PY=.venv\Scripts\python.exe"

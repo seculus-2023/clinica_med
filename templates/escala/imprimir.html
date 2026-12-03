@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-br"><head><meta charset="utf-8"><title>Escala {{ e.setor.nome }} {{ e.competencia|date:"m/Y" }}</title>
+<style>
+@page { size: A4 landscape; margin: 8mm; }
+body { font-family: Arial, sans-serif; font-size: 9.5px; color: #111; margin: 16px; }
+h1 { font-size: 15px; margin: 0; } table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+td, th { border: 1px solid #999; padding: 2px 1px; text-align: center; } th { background: #eee; }
+td.n { text-align: left; padding: 2px 4px; white-space: nowrap; } .fds { background: #f1f1f1; }
+.cab { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 5px; }
+.aus { color: #555; } .falta { text-decoration: line-through; color: #a00; } small { color: #555; }
+.leg { margin-top: 6px; } .ass { margin-top: 34px; display: flex; gap: 60px; } .ass div { flex: 1; border-top: 1px solid #111; text-align: center; padding-top: 3px; }
+@media print { body { margin: 0; } }
+</style></head>
+<body onload="window.print()">
+<div class="cab"><div><h1>{{ e.clinica.nome }}</h1>{% if e.clinica.cnes %}CNES {{ e.clinica.cnes }}{% endif %}</div>
+  <div style="text-align:right"><b>ESCALA DE ENFERMAGEM</b><br>{{ e.setor.nome }} · {{ e.competencia|date:"F \d\e Y" }}<br>{{ e.get_status_display }}{% if e.publicada %} em {{ e.publicada_em|date:"d/m/Y" }}{% endif %}</div></div>
+<table>
+  <tr><th style="text-align:left">Profissional</th><th>Cat.</th><th>COREN</th>{% for x in dias %}<th class="{% if x.fds %}fds{% endif %}">{{ x.d.day }}<br><small>{{ x.letra }}</small></th>{% endfor %}<th>Horas</th></tr>
+  {% for ln in linhas %}<tr><td class="n">{{ ln.p.nome }}</td><td>{{ ln.p.sigla_categoria }}</td><td>{{ ln.p.coren|default:"-" }}</td>
+    {% for a in ln.celulas %}<td class="{% if a and not a.turno_id %}aus{% endif %} {% if a.falta %}falta{% endif %}">{{ a.codigo|default:"" }}{% if a.cobertura %}*{% endif %}</td>{% endfor %}
+    <td><b>{{ ln.horas|floatformat:"-1" }}</b></td></tr>{% endfor %}
+  {% for nome, cels in faixas %}<tr><td class="n" colspan="3"><small>{{ nome }} (enf./téc.)</small></td>{% for c in cels %}<td><small>{{ c.0 }}/{{ c.1 }}</small></td>{% endfor %}<td></td></tr>{% endfor %}
+</table>
+<div class="leg">{% for t in turnos %}<b>{{ t.sigla }}</b> {{ t.nome }} {{ t.inicio|time:"H:i" }}–{{ t.fim|time:"H:i" }} ({{ t.horas|floatformat:"-1" }}h) &nbsp; {% endfor %}
+  {% for c, n in ausencias %}<b>{{ c }}</b> {{ n|lower }} &nbsp; {% endfor %}riscado = falta · * = cobertura</div>
+{% if e.observacoes %}<p style="white-space: pre-line"><b>Observações:</b> {{ e.observacoes }}</p>{% endif %}
+<div class="ass"><div>Enfermeiro(a) responsável técnico(a)<br>COREN</div><div>Coordenação de enfermagem</div></div>
+<p style="margin-top:10px;font-size:9px;color:#555">Impresso em {% now "d/m/Y H:i" %}.</p>
+</body></html>

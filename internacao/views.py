@@ -26,6 +26,13 @@ def _pode_editar(request):
 @acesso('internacao')
 def mapa(request):
     unidades = services.mapa(request.clinica)
+    from escala.services import em_servico
+    equipe = {}
+    for a in em_servico(request.clinica):
+        if a.escala.setor.unidade_id:
+            equipe.setdefault(a.escala.setor.unidade_id, []).append(a)
+    for u in unidades:
+        u['equipe'] = equipe.get(u['unidade'].pk, [])
     todos = [lt for u in unidades for lt in u['leitos']]
     ativas = Internacao.objects.filter(clinica=request.clinica, status='ativa')
     hoje = timezone.localdate()

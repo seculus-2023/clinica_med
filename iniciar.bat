@@ -1,5 +1,5 @@
 @echo off
-title MedAccess - Servidor (PostgreSQL)
+title MedSeculus - Servidor (PostgreSQL)
 cd /d %~dp0
 set "PY=python"
 if exist ".venv\Scripts\python.exe" set "PY=.venv\Scripts\python.exe"

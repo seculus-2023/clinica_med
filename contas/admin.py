@@ -18,4 +18,4 @@ class UsuarioAdmin(UserAdmin):
 admin.site.register(Clinica)
 admin.site.register(Perfil)
 admin.site.register(Lembrete)
-admin.site.site_header = 'MedAccess - Administração'
+admin.site.site_header = 'MedSeculus - Administração'

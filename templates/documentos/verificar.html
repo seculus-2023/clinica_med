@@ -1,5 +1,5 @@
 {% load static %}<!doctype html>
-<html lang="pt-br"><head>{% include "_head.html" %}<title>Verificar documento | MedAccess</title>
+<html lang="pt-br"><head>{% include "_head.html" %}<title>Verificar documento | MedSeculus</title>
 <style>.pub { min-height: 100vh; background: linear-gradient(180deg, #0b1f24 0, #12303a 220px, #f2f6f7 220px); padding: 1.5rem 1rem 3rem; } .pub .box { max-width: 720px; margin: 0 auto; }</style></head>
 <body><main class="pub"><div class="box">
   <div class="d-flex align-items-center gap-2 text-white mb-3"><img src="{% static 'icons/icon-192.png' %}" alt="" style="width: 44px; border-radius: 10px;">
@@ -14,7 +14,7 @@
     </form>
     {% if buscou %}
       {% if r %}
-        <div class="alert alert-success"><i class="bi bi-patch-check-fill"></i> <b>Documento autêntico</b>, emitido pelo sistema MedAccess.</div>
+        <div class="alert alert-success"><i class="bi bi-patch-check-fill"></i> <b>Documento autêntico</b>, emitido pelo sistema MedSeculus.</div>
         <table class="table table-sm mb-2"><tbody>
           <tr><th style="width: 35%;">Tipo</th><td>{{ r.tipo }}</td></tr>
           <tr><th>Documento</th><td>{{ r.documento }}</td></tr>

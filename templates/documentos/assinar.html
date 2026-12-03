@@ -354,7 +354,7 @@
         })(n);
       }
       return cadeia.then(function () {
-        pdf.setProperties({ title: nomeArquivo + ' (assinado)', author: cert.nome, subject: 'Código de verificação ' + cert.codigo, creator: 'MedAccess' });
+        pdf.setProperties({ title: nomeArquivo + ' (assinado)', author: cert.nome, subject: 'Código de verificação ' + cert.codigo, creator: 'MedSeculus' });
         gerado = { blob: pdf.output('blob'), codigo: cert.codigo, paginas: totalPaginas, sha256Original: shaOrig, data: cert.data, hora: cert.hora };
         btnBaixar.style.display = 'inline-block'; btnGravar.style.display = 'inline-block';
         setStatus('Documento gerado — código ' + cert.codigo + '. Clique em "Gravar no sistema" para validar o código (expira em 30 min) e depois baixe.', 'ok');

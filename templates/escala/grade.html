@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% block titulo %}Escala {{ e.setor.nome }} {{ e.competencia|date:"m/Y" }}{% endblock %}
+{% block head %}
+<style>
+.grade-wrap { overflow-x: auto; }
+table.grade { border-collapse: separate; border-spacing: 0; font-size: .8rem; user-select: none; }
+table.grade th, table.grade td { border-right: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; padding: 0; text-align: center; }
+table.grade thead th { background: #f8fafc; position: sticky; top: 0; z-index: 2; font-weight: 600; padding: 2px 0; min-width: 30px; }
+table.grade thead th small { display: block; font-weight: 400; color: #64748b; font-size: .68rem; }
+table.grade .nome { position: sticky; left: 0; z-index: 1; background: #fff; text-align: left; padding: 3px 8px; min-width: 210px; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.grade thead .nome { z-index: 3; background: #f8fafc; }
+table.grade .nome small { color: #64748b; }
+table.grade td.c { height: 30px; min-width: 30px; font-weight: 600; color: #fff; }
+table.grade.editavel td.c { cursor: pointer; }
+table.grade .fds { background-color: #f1f5f9; }
+table.grade th.hoje { box-shadow: inset 0 -3px 0 #0f7a68; }
+table.grade td.c.aus { color: #475569; background: #e2e8f0 !important; font-weight: 500; }
+table.grade td.c.falta { text-decoration: line-through; background: #fecaca !important; color: #991b1b; }
+table.grade td.c.cob::after { content: "*"; font-size: .7rem; vertical-align: top; }
+table.grade td.h { padding: 0 8px; white-space: nowrap; font-weight: 600; }
+table.grade td.h.acima { color: #b91c1c; }
+table.grade tfoot td { font-size: .7rem; color: #334155; height: 22px; }
+table.grade tfoot td.baixo { background: #fee2e2; color: #b91c1c; font-weight: 700; }
+.paleta .btn { min-width: 46px; font-weight: 600; }
+.paleta .btn.ativo { outline: 3px solid #111827; outline-offset: 1px; }
+.legenda span { display: inline-block; padding: 1px 6px; border-radius: 4px; color: #fff; font-weight: 600; margin-right: 4px; }
+</style>
+{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-calendar3-week"></i>{{ e.setor.nome }} · {{ e.competencia|date:"F \d\e Y" }}</h1>
+    <p><span class="badge text-bg-{% if e.publicada %}success{% else %}warning{% endif %}">{{ e.get_status_display }}</span>
+      {% if e.publicada %} por {{ e.publicada_por|default:"-" }} em {{ e.publicada_em|date:"d/m/Y H:i" }}{% else %} — só quem monta a escala vê o rascunho.{% endif %}</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'escala:escalas' %}?mes={{ e.competencia|date:'Y-m' }}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Escalas</a>
+    <a href="{% url 'escala:imprimir' e.pk %}" target="_blank" class="btn btn-light border"><i class="bi bi-printer"></i> Imprimir</a>
+    {% if pode_editar %}
+    <form method="post" class="d-inline">{% csrf_token %}
+      {% if e.publicada %}<button name="acao" value="despublicar" class="btn btn-light border" onclick="return confirm('Voltar a escala para rascunho? A equipe deixa de vê-la.')"><i class="bi bi-eye-slash"></i> Voltar para rascunho</button>
+      {% else %}<button name="acao" value="publicar" class="btn btn-success" onclick="return confirm('Publicar a escala? Depois disso, toda alteração fica registrada.')"><i class="bi bi-send"></i> Publicar</button>{% endif %}
+    </form>{% endif %}
+  </div>
+</div>
+{% include "escala/_abas.html" %}
+
+{% if alertas %}<div class="alert alert-warning py-2 small"><b><i class="bi bi-exclamation-triangle"></i> Alertas da escala:</b>
+  <ul class="mb-0 ps-3">{% for a in alertas %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+
+{% if pode_editar %}
+<div class="card mb-2"><div class="card-body py-2">
+  <div class="d-flex flex-wrap gap-2 align-items-center paleta" role="toolbar" aria-label="Paleta">
+    <span class="small text-muted me-1">Pincel:</span>
+    {% for t in turnos %}<button type="button" class="btn btn-sm text-white" style="background: {{ t.cor }}" data-cod="{{ t.sigla }}" title="{{ t.nome }} {{ t.inicio|time:'H:i' }}-{{ t.fim|time:'H:i' }} ({{ t.horas|floatformat:'-1' }}h)">{{ t.sigla }}</button>{% endfor %}
+    {% for c, n in ausencias %}<button type="button" class="btn btn-sm btn-light border" data-cod="{{ c }}" title="{{ n }}">{{ c }}</button>{% endfor %}
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-cod="" title="Apagar"><i class="bi bi-eraser"></i></button>
+    <span class="small text-muted ms-2" id="dicaPincel">Escolha um código e clique (ou arraste) nas células.</span>
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center mt-2 small">
+    <span class="text-muted">Preencher linha:</span>
+    <select id="pProf" class="form-select form-select-sm" style="max-width: 220px" aria-label="Profissional"></select>
+    <select id="pPadrao" class="form-select form-select-sm" style="max-width: 190px" aria-label="Padrão">
+      <option value="2">12x36 (trabalha 1, folga 1)</option><option value="3">12x60 (trabalha 1, folga 2)</option>
+      <option value="6x1">6x1 (folga no 7º dia)</option><option value="5x2">5x2 (folga sáb. e dom.)</option>
+      <option value="limpar">Limpar a linha</option></select>
+    <select id="pTurno" class="form-select form-select-sm" style="max-width: 110px" aria-label="Turno">{% for t in turnos %}<option value="{{ t.sigla }}">{{ t.sigla }} · {{ t.horas|floatformat:"-1" }}h</option>{% endfor %}</select>
+    <label class="text-nowrap">a partir do dia <input id="pDia" type="number" min="1" max="{{ dias|length }}" value="1" class="form-control form-control-sm d-inline-block" style="width: 64px"></label>
+    <button type="button" id="pAplicar" class="btn btn-sm btn-light border">Aplicar</button>
+    {% if disponiveis %}<span class="text-muted ms-3">Incluir:</span>
+    <select id="addProf" class="form-select form-select-sm" style="max-width: 220px" aria-label="Incluir profissional"><option value="">Profissional...</option>{% for p in disponiveis %}<option value="{{ p.pk }}">{{ p.nome }}{% if p.sigla_categoria %} ({{ p.sigla_categoria }}){% endif %}</option>{% endfor %}</select>
+    <button type="button" id="addBtn" class="btn btn-sm btn-light border"><i class="bi bi-person-plus"></i></button>{% endif %}
+  </div>
+</div></div>
+{% endif %}
+
+<form method="post" id="fGrade">{% csrf_token %}<input type="hidden" name="acao" value="salvar"><input type="hidden" name="grade" id="campoGrade">
+<div class="card mb-2"><div class="grade-wrap">
+<table class="grade {% if pode_editar %}editavel{% endif %}" id="grade">
+  <thead><tr><th class="nome">Profissional</th>
+    {% for x in dias %}<th class="{% if x.fds %}fds{% endif %} {% if x.hoje %}hoje{% endif %}">{{ x.d.day }}<small>{{ x.letra }}</small></th>{% endfor %}
+    <th class="px-2">Horas</th></tr></thead>
+  <tbody id="corpo">
+  {% for ln in linhas %}<tr data-p="{{ ln.p.pk }}">
+    <td class="nome" title="{{ ln.p.nome }} · {{ ln.p.get_categoria_display }}{% if ln.p.coren %} · {{ ln.p.coren_completo }}{% endif %}">{{ ln.p.nome }} <small>{{ ln.p.sigla_categoria }}</small></td>
+    {% for c in ln.cel %}<td class="c {% if c.x.fds %}fds{% endif %}{% if c.a and not c.a.turno_id %} aus{% endif %}{% if c.a.falta %} falta{% endif %}{% if c.a.cobertura %} cob{% endif %}"
+        data-d="{{ c.x.d.day }}" data-cod="{{ c.a.codigo|default:'' }}" data-orig="{{ c.a.codigo|default:'' }}" {% if c.a.falta %}data-falta="1"{% endif %}
+        {% if c.a.turno_id %}style="background: {{ c.a.turno.cor }}"{% endif %} {% if c.a.observacao %}title="{{ c.a.observacao }}"{% endif %}>{{ c.a.codigo|default:'' }}</td>{% endfor %}
+    <td class="h {% if ln.horas > ln.p.carga_mensal %}acima{% endif %}" title="Carga: {{ ln.p.carga_mensal }}h">{{ ln.horas|floatformat:"-1" }}h</td>
+  </tr>{% empty %}<tr id="semLinhas"><td class="nome text-muted" colspan="{{ dias|length|add:2 }}">Ninguém na escala. {% if pode_editar %}Cadastre a equipe com este setor de lotação ou use Incluir.{% endif %}</td></tr>{% endfor %}
+  </tbody>
+  <tfoot>{% for f, nome, cels in faixas %}<tr data-f="{{ f }}">
+    <td class="nome"><small>{{ nome }} — enf./téc. (mín. {{ cels.0.m.0 }}/{{ cels.0.m.1 }})</small></td>
+    {% for c in cels %}<td class="{% if c.x.fds %}fds{% endif %} {% if c.c.0 < c.m.0 or c.c.1 < c.m.1 %}baixo{% endif %}" data-d="{{ c.x.d.day }}">{{ c.c.0 }}/{{ c.c.1 }}</td>{% endfor %}<td></td></tr>{% endfor %}</tfoot>
+</table></div></div>
+<div class="d-flex flex-wrap gap-3 align-items-center mb-3">
+  <div class="legenda small">{% for t in turnos %}<span style="background: {{ t.cor }}">{{ t.sigla }}</span>{{ t.inicio|time:"H:i" }}–{{ t.fim|time:"H:i" }} &nbsp;{% endfor %}
+    {% for c, n in ausencias %}<b>{{ c }}</b> {{ n|lower }} &nbsp;{% endfor %}<span class="text-danger">riscado</span> falta · * cobertura</div>
+  {% if pode_editar %}<div class="ms-auto d-flex gap-2 align-items-center">
+    {% if e.publicada %}<input name="motivo" class="form-control form-control-sm" style="width: 260px" placeholder="Motivo da alteração (fica no histórico)" aria-label="Motivo">{% endif %}
+    <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Salvar escala</button></div>{% endif %}
+</div>
+</form>
+
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card"><div class="card-body">
+    <h2 class="h6">Observações</h2>
+    {% if pode_editar %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="observacoes">
+      <textarea name="observacoes" class="form-control mb-2" rows="3" placeholder="Ex.: enfermeiro responsável técnico, trocas combinadas, telefones de sobreaviso">{{ e.observacoes }}</textarea>
+      <button class="btn btn-sm btn-light border">Salvar observações</button></form>
+    {% else %}<p class="mb-0 small" style="white-space: pre-line">{{ e.observacoes|default:"—" }}</p>{% endif %}
+    {% if pode_editar %}<hr><form method="post" class="d-flex flex-wrap gap-2">{% csrf_token %}
+      <button name="acao" value="continuar" class="btn btn-sm btn-light border" onclick="return confirm('Preencher os dias vazios repetindo o ciclo de cada profissional no fim do mês anterior?')"><i class="bi bi-arrow-repeat"></i> Continuar o ciclo do mês anterior</button>
+      {% if not e.publicada %}<button name="acao" value="excluir" class="btn btn-sm btn-outline-danger" onclick="return confirm('Excluir esta escala e todos os lançamentos?')"><i class="bi bi-trash"></i> Excluir escala</button>{% endif %}</form>{% endif %}
+  </div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-body">
+    <h2 class="h6">Alterações após a publicação</h2>
+    {% if alteracoes %}<div class="table-responsive"><table class="table table-sm small mb-0"><thead><tr><th>Quando</th><th>Profissional</th><th>Dia</th><th>De → para</th><th>Motivo</th><th>Usuário</th></tr></thead><tbody>
+      {% for a in alteracoes %}<tr><td class="text-nowrap">{{ a.em|date:"d/m H:i" }}</td><td>{{ a.profissional }}</td><td>{{ a.data|date:"d/m" }}</td><td class="text-nowrap">{{ a.antes|default:"vazio" }} → {{ a.depois|default:"vazio" }}</td><td>{{ a.motivo|default:"-" }}</td><td>{{ a.usuario|default:"-" }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="small text-muted mb-0">Nenhuma alteração registrada.</p>{% endif %}
+  </div></div></div>
+</div>
+{{ dados_js|json_script:"dadosEscala" }}
+{% endblock %}
+
+{% block scripts %}
+{% if pode_editar %}
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('dadosEscala').textContent);
+  var grade = document.getElementById('grade'), corpo = document.getElementById('corpo');
+  var atual = null, pintando = false, sujo = false;
+
+  function estilo(td) {
+    var cod = td.dataset.cod || '', t = D.turnos[cod];
+    td.textContent = cod;
+    td.classList.toggle('aus', !!cod && !t);
+    td.style.background = t ? t.cor : '';
+    if (td.dataset.falta && cod !== td.dataset.orig) { td.classList.remove('falta'); }
+  }
+  function definir(td, cod) {
+    if ((td.dataset.cod || '') === cod) { return; }
+    td.dataset.cod = cod; estilo(td); sujo = true;
+  }
+  function conta(td) { return !(td.dataset.falta && td.dataset.cod === td.dataset.orig); }
+  function recalcular() {
+    var tot = {};
+    for (var d = 1; d <= D.ndias; d++) { tot[d] = {M: [0, 0], T: [0, 0], N: [0, 0]}; }
+    corpo.querySelectorAll('tr[data-p]').forEach(function (tr) {
+      var p = tr.dataset.p, horas = 0, nivel = D.nivel[p];
+      tr.querySelectorAll('td.c').forEach(function (td) {
+        var t = D.turnos[td.dataset.cod || ''];
+        if (!t || !conta(td)) { return; }
+        horas += t.h;
+        if (nivel) { t.f.forEach(function (f) { tot[td.dataset.d][f][nivel === 'enf' ? 0 : 1] += 1; }); }
+      });
+      var h = tr.querySelector('td.h');
+      h.textContent = (Math.round(horas * 10) / 10).toString().replace('.', ',') + 'h';
+      h.classList.toggle('acima', horas > (D.carga[p] || 0));
+    });
+    grade.querySelectorAll('tfoot tr[data-f]').forEach(function (tr) {
+      var f = tr.dataset.f, m = D.minimos[f];
+      tr.querySelectorAll('td[data-d]').forEach(function (td) {
+        var c = tot[td.dataset.d][f];
+        td.textContent = c[0] + '/' + c[1];
+        td.classList.toggle('baixo', c[0] < m[0] || c[1] < m[1]);
+      });
+    });
+  }
+
+  document.querySelectorAll('.paleta [data-cod]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.paleta .ativo').forEach(function (x) { x.classList.remove('ativo'); });
+      b.classList.add('ativo'); atual = b.dataset.cod;
+      document.getElementById('dicaPincel').textContent = atual ? 'Pincel: ' + atual : 'Pincel: apagar';
+    });
+  });
+  corpo.addEventListener('mousedown', function (ev) {
+    var td = ev.target.closest('td.c');
+    if (!td || atual === null) { return; }
+    ev.preventDefault(); pintando = true; definir(td, atual); recalcular();
+  });
+  corpo.addEventListener('mouseover', function (ev) {
+    if (!pintando) { return; }
+    var td = ev.target.closest('td.c');
+    if (td) { definir(td, atual); recalcular(); }
+  });
+  document.addEventListener('mouseup', function () { pintando = false; });
+
+  // ----- preencher linha
+  var pProf = document.getElementById('pProf');
+  function opcoesLinhas() {
+    pProf.innerHTML = '';
+    corpo.querySelectorAll('tr[data-p]').forEach(function (tr) {
+      var o = document.createElement('option'); o.value = tr.dataset.p;
+      o.textContent = tr.querySelector('.nome').childNodes[0].textContent.trim(); pProf.appendChild(o);
+    });
+  }
+  opcoesLinhas();
+  document.getElementById('pAplicar').addEventListener('click', function () {
+    var tr = corpo.querySelector('tr[data-p="' + pProf.value + '"]');
+    if (!tr) { return; }
+    var padrao = document.getElementById('pPadrao').value, turno = document.getElementById('pTurno').value;
+    var ini = Math.max(1, parseInt(document.getElementById('pDia').value, 10) || 1);
+    tr.querySelectorAll('td.c').forEach(function (td) {
+      var d = parseInt(td.dataset.d, 10), i = d - ini, cod;
+      if (d < ini) { return; }
+      if (padrao === 'limpar') { cod = ''; }
+      else if (padrao === '6x1') { cod = i % 7 < 6 ? turno : 'FO'; }
+      else if (padrao === '5x2') { cod = D.fds[d - 1] ? 'FO' : turno; }
+      else { cod = i % parseInt(padrao, 10) === 0 ? turno : ''; }
+      definir(td, cod);
+    });
+    recalcular();
+  });
+
+  // ----- incluir profissional
+  var addBtn = document.getElementById('addBtn');
+  if (addBtn) {
+    addBtn.addEventListener('click', function () {
+      var sel = document.getElementById('addProf'), p = sel.value, info = D.disp[p];
+      if (!p || !info) { return; }
+      var vazio = document.getElementById('semLinhas'); if (vazio) { vazio.remove(); }
+      var tr = document.createElement('tr'); tr.dataset.p = p;
+      var nome = document.createElement('td'); nome.className = 'nome'; nome.textContent = info.nome + ' ';
+      var sm = document.createElement('small'); sm.textContent = info.cat; nome.appendChild(sm); tr.appendChild(nome);
+      for (var d = 1; d <= D.ndias; d++) {
+        var td = document.createElement('td'); td.className = 'c' + (D.fds[d - 1] ? ' fds' : '');
+        td.dataset.d = d; td.dataset.cod = ''; td.dataset.orig = ''; tr.appendChild(td);
+      }
+      var h = document.createElement('td'); h.className = 'h'; h.textContent = '0h'; tr.appendChild(h);
+      corpo.appendChild(tr);
+      D.carga[p] = info.carga; D.nivel[p] = info.nivel;
+      sel.querySelector('option[value="' + p + '"]').remove(); sel.value = '';
+      opcoesLinhas(); pProf.value = p; sujo = true;
+    });
+  }
+
+  document.getElementById('fGrade').addEventListener('submit', function () {
+    var dados = {};
+    corpo.querySelectorAll('tr[data-p]').forEach(function (tr) {
+      var linha = dados[tr.dataset.p] = {};
+      tr.querySelectorAll('td.c').forEach(function (td) { linha[td.dataset.d] = td.dataset.cod || ''; });
+    });
+    document.getElementById('campoGrade').value = JSON.stringify(dados);
+    sujo = false;
+  });
+  window.addEventListener('beforeunload', function (ev) { if (sujo) { ev.preventDefault(); ev.returnValue = ''; } });
+})();
+</script>
+{% endif %}
+{% endblock %}

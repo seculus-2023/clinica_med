@@ -40,6 +40,9 @@
     <h2 class="h6 mb-0"><i class="bi bi-building"></i> {{ u.unidade.nome }} <span class="text-muted fw-normal small">{{ u.unidade.get_tipo_display }}{% if u.unidade.localizacao %} · {{ u.unidade.localizacao }}{% endif %}</span></h2>
     <span class="small text-muted">{{ u.resumo.ocupado }} ocupado(s) de {{ u.resumo.operacionais }} · {{ u.resumo.ocupacao|floatformat:"-1" }}%</span>
   </div>
+  {% if u.equipe %}<div class="small text-muted mb-2"><i class="bi bi-person-check"></i> Enfermagem agora:
+    {% for a in u.equipe %}<span class="text-body">{{ a.profissional.nome }}</span>{% if a.profissional.sigla_categoria %} ({{ a.profissional.sigla_categoria }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
+    · até {{ u.equipe.0.turno.fim|time:"H:i" }}</div>{% endif %}
   <div class="leitos">
   {% for lt in u.leitos %}
     <div class="leito s-{{ lt.status }}">

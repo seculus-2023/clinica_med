@@ -30,6 +30,7 @@ urlpatterns = [
     path('farmacia/', include('farmacia.urls')),
     path('consultorio/', include('consultorio.urls')),
     path('internacao/', include('internacao.urls')),
+    path('escala/', include('escala.urls')),
 ]
 
 if settings.DEBUG:

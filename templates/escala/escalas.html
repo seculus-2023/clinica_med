@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Escala de enfermagem{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-calendar3-week"></i>Escala de enfermagem</h1><p>Escala mensal de cada setor: monte, confira os alertas e publique para a equipe.</p></div>
+  {% if pode_editar %}<div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'escala:profissional_list' %}" class="btn btn-light border"><i class="bi bi-person-badge"></i> Equipe</a>
+    <a href="{% url 'escala:turno_list' %}" class="btn btn-light border"><i class="bi bi-clock"></i> Turnos</a>
+    <a href="{% url 'escala:setor_list' %}" class="btn btn-light border"><i class="bi bi-diagram-3"></i> Setores</a></div>{% endif %}
+</div>
+{% include "escala/_abas.html" %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <a href="?mes={{ anterior|date:'Y-m' }}" class="btn btn-light border" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></a>
+  <form><input type="month" name="mes" value="{{ comp|date:'Y-m' }}" class="form-control" onchange="this.form.submit()" aria-label="Mês"></form>
+  <a href="?mes={{ proximo|date:'Y-m' }}" class="btn btn-light border" aria-label="Próximo mês"><i class="bi bi-chevron-right"></i></a>
+  <h2 class="h5 mb-0 ms-2">{{ comp|date:"F \d\e Y" }}</h2>
+</div>
+{% if pode_editar and sem_profissionais %}<div class="alert alert-info">Comece cadastrando a <a href="{% url 'escala:profissional_list' %}">equipe de enfermagem</a> e os <a href="{% url 'escala:setor_list' %}">setores</a>. Os turnos M, T, D e N já foram criados e podem ser ajustados em <a href="{% url 'escala:turno_list' %}">Turnos</a>.</div>{% endif %}
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Setor</th><th>Situação</th><th>Profissionais</th><th>Equipe mínima (dia / noite)</th><th></th></tr></thead>
+  <tbody>{% for ln in linhas %}<tr>
+    <td class="fw-semibold">{{ ln.s.nome }}{% if ln.s.unidade %} <span class="text-muted small">· {{ ln.s.unidade }}</span>{% endif %}</td>
+    <td>{% if ln.e %}<span class="badge text-bg-{% if ln.e.publicada %}success{% else %}warning{% endif %}">{{ ln.e.get_status_display }}</span>{% else %}<span class="text-muted">Não criada</span>{% endif %}</td>
+    <td>{{ ln.n|default:"-" }}</td>
+    <td class="small text-muted">{{ ln.s.min_enf_dia }} enf. + {{ ln.s.min_tec_dia }} téc. / {{ ln.s.min_enf_noite }} enf. + {{ ln.s.min_tec_noite }} téc.</td>
+    <td class="text-end text-nowrap">
+      {% if ln.e %}<a href="{% url 'escala:grade' ln.e.pk %}" class="btn btn-sm btn-primary">Abrir</a>
+      {% elif pode_editar %}<form method="post" class="d-inline-flex gap-2 align-items-center">{% csrf_token %}
+        <input type="hidden" name="setor" value="{{ ln.s.pk }}"><input type="hidden" name="mes" value="{{ comp|date:'Y-m' }}">
+        <label class="small text-nowrap"><input type="checkbox" name="continuar" value="1" class="form-check-input" checked> continuar o mês anterior</label>
+        <button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Criar escala</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5"><div class="vazio"><i class="bi bi-diagram-3"></i>Nenhum setor cadastrado.{% if pode_editar %} <a href="{% url 'escala:setor_novo' %}">Cadastrar setor</a>{% endif %}</div></td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

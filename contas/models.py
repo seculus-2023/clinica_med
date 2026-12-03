@@ -10,6 +10,7 @@ MODULOS = [
     ('agenda', 'Agenda'),
     ('consultorio', 'Consultório médico (atendimento)'),
     ('internacao', 'Internação e leitos'),
+    ('escala', 'Escala de enfermagem'),
     ('cadastros', 'Cadastros'),
     ('sessoes', 'Pacotes de sessões'),
     ('estoque', 'Estoque'),

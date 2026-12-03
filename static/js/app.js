@@ -1,4 +1,4 @@
-/* MedAccess - scripts gerais (PWA, instalação, menu, utilidades) */
+/* MedSeculus - scripts gerais (PWA, instalação, menu, utilidades) */
 function iniciarAutocomplete(raiz) {
   raiz.querySelectorAll('[data-autocomplete]').forEach(function (box) {
     if (box.dataset.pronto) return;

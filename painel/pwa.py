@@ -7,8 +7,8 @@ from django.templatetags.static import static
 
 def manifest(request):
     return JsonResponse({
-        'name': 'MedAccess - Gestão de Clínicas',
-        'short_name': 'MedAccess',
+        'name': 'MedSeculus - Gestão de Clínicas',
+        'short_name': 'MedSeculus',
         'description': 'Agenda, prontuário, financeiro, estoque e relacionamento com pacientes.',
         'id': '/',
         'start_url': '/?origem=pwa',

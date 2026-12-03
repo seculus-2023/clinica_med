@@ -1,4 +1,4 @@
-# MedAccess — Gestão de Clínicas (PWA, multi-clínica)
+# MedSeculus — Gestão de Clínicas (PWA, multi-clínica)
 
 Sistema web instalável (PWA) em Django para clínicas e consultórios: agenda, marcação online, prontuário
 eletrônico, prescrições, financeiro, estoque, pacotes de sessões, call center, campanhas, relatórios e BI.

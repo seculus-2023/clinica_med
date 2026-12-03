@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titulo %}Plantão do dia{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-person-check"></i>Plantão do dia</h1><p>Equipe de enfermagem escalada (escalas publicadas). Registre faltas e quem cobriu.</p></div>
+</div>
+{% include "escala/_abas.html" %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <a href="?dia={{ ontem|date:'Y-m-d' }}" class="btn btn-light border" aria-label="Dia anterior"><i class="bi bi-chevron-left"></i></a>
+  <form><input type="date" name="dia" value="{{ dia|date:'Y-m-d' }}" class="form-control" onchange="this.form.submit()" aria-label="Dia"></form>
+  <a href="?dia={{ amanha|date:'Y-m-d' }}" class="btn btn-light border" aria-label="Próximo dia"><i class="bi bi-chevron-right"></i></a>
+  {% if dia != hoje %}<a href="?" class="btn btn-light border">Hoje</a>{% endif %}
+  <h2 class="h5 mb-0 ms-2">{{ dia|date:"l, d/m/Y" }}</h2>
+</div>
+{% for setor, turnos in setores.items %}
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6"><i class="bi bi-diagram-3"></i> {{ setor.nome }}{% if setor.unidade %} <span class="text-muted fw-normal small">{{ setor.unidade }}</span>{% endif %}</h2>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th style="width: 160px">Turno</th><th>Profissional</th><th>Categoria</th><th>COREN</th><th>Celular</th><th>Situação</th>{% if pode_editar %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for t, alocs in turnos.items %}{% for a in alocs %}<tr class="{% if a.agora %}table-success{% endif %}">
+      <td>{% if forloop.first %}<span class="badge text-white" style="background: {{ t.cor }}">{{ t.sigla }}</span> {{ t.inicio|time:"H:i" }}–{{ t.fim|time:"H:i" }}{% endif %}</td>
+      <td class="fw-semibold">{{ a.profissional.nome }}{% if a.cobertura %} <span class="badge text-bg-info" title="{{ a.observacao }}">cobertura</span>{% endif %}</td>
+      <td>{{ a.profissional.get_categoria_display }}</td><td>{{ a.profissional.coren_completo|default:"-" }}</td><td>{{ a.profissional.telefone|default:"-" }}</td>
+      <td>{% if a.falta %}<span class="badge text-bg-danger" title="{{ a.observacao }}">Falta</span>{% elif a.agora %}<span class="badge text-bg-success">Em serviço agora</span>{% else %}<span class="text-muted small">Escalado</span>{% endif %}</td>
+      {% if pode_editar %}<td class="text-end text-nowrap">
+        {% if a.falta %}
+          <form method="post" action="{% url 'escala:alocacao_acao' a.pk %}" class="d-inline">{% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+            <button name="acao" value="desfazer_falta" class="btn btn-sm btn-light border">Desfazer falta</button></form>
+          {% if substitutos %}<form method="post" action="{% url 'escala:alocacao_acao' a.pk %}" class="d-inline-flex gap-1">{% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+            <select name="substituto" class="form-select form-select-sm" style="max-width: 200px" required aria-label="Quem cobre"><option value="">Quem cobre...</option>{% for p in substitutos %}<option value="{{ p.pk }}">{{ p.nome }}{% if p.sigla_categoria %} ({{ p.sigla_categoria }}){% endif %}</option>{% endfor %}</select>
+            <button name="acao" value="cobrir" class="btn btn-sm btn-primary">Cobrir</button></form>{% endif %}
+        {% else %}
+          <div class="dropdown d-inline"><button class="btn btn-sm btn-light border dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">Registrar falta</button>
+            <form method="post" action="{% url 'escala:alocacao_acao' a.pk %}" class="dropdown-menu dropdown-menu-end p-2" style="min-width: 260px">{% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+              <input name="motivo" class="form-control form-control-sm mb-2" placeholder="Motivo (ex.: atestado)" aria-label="Motivo">
+              <button name="acao" value="falta" class="btn btn-sm btn-danger w-100">Confirmar falta</button></form></div>
+        {% endif %}</td>{% endif %}
+    </tr>{% endfor %}{% endfor %}</tbody>
+  </table></div>
+</div></div>
+{% empty %}<div class="card"><div class="card-body vazio"><i class="bi bi-calendar-x fs-1 d-block mb-2"></i>Nenhuma escala publicada com plantões neste dia.</div></div>{% endfor %}
+{% endblock %}
