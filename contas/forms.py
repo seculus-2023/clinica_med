@@ -75,7 +75,7 @@ class ConfiguracaoClinicaForm(forms.ModelForm):
 class PerfilForm(ClinicaModelForm):
     class Meta:
         model = Perfil
-        fields = ['nome', 'descricao', 'apenas_propria_agenda']
+        fields = ['nome', 'descricao', 'apenas_propria_agenda', 'menu_consultorio']
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -39,12 +39,12 @@
         {% if ag.paciente.alergias %} · <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> alergias</span>{% endif %}</div>
     </div>
     <div class="ms-auto d-flex flex-wrap gap-1 justify-content-end">
-      {% if ag.status == 'aguardando' and data == hoje %}
+      {% if request.pode_atender and ag.status == 'aguardando' and data == hoje %}
       <form method="post" action="{% url 'consultorio:chamar' ag.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary"><i class="bi bi-megaphone"></i> Chamar</button></form>
       {% endif %}
       {% if ag.atend %}
-      <a href="{% url 'consultorio:atendimento' ag.atend.pk %}" class="btn btn-sm {% if ag.atend.finalizado %}btn-light border{% else %}btn-primary{% endif %}"><i class="bi {% if ag.atend.finalizado %}bi-eye{% else %}bi-clipboard2-pulse{% endif %}"></i> {% if ag.atend.finalizado %}Ver / documentos{% else %}Continuar{% endif %}</a>
-      {% elif ag.status != 'faltou' and ag.status != 'concluido' %}
+      <a href="{% url 'consultorio:atendimento' ag.atend.pk %}" class="btn btn-sm {% if ag.atend.finalizado or not request.pode_atender %}btn-light border{% else %}btn-primary{% endif %}"><i class="bi {% if ag.atend.finalizado or not request.pode_atender %}bi-eye{% else %}bi-clipboard2-pulse{% endif %}"></i> {% if ag.atend.finalizado %}Ver / documentos{% elif not request.pode_atender %}Ver{% else %}Continuar{% endif %}</a>
+      {% elif request.pode_atender and ag.status != 'faltou' and ag.status != 'concluido' %}
       <form method="post" action="{% url 'consultorio:iniciar' ag.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary"><i class="bi bi-play-fill"></i> Atender</button></form>
       {% endif %}
     </div>
@@ -54,7 +54,7 @@
   {% endfor %}
 </div>
 
-<div class="card"><div class="card-body">
+{% if request.pode_atender %}<div class="card"><div class="card-body">
   <h2 class="h6 mb-2"><i class="bi bi-person-plus"></i> Atendimento sem agendamento (encaixe)</h2>
   <form method="post" action="{% url 'consultorio:avulso' %}" class="d-flex flex-wrap gap-2 align-items-start">{% csrf_token %}
     <div class="autocomplete position-relative" style="flex: 1 1 320px;" data-autocomplete="{% url 'cadastros:api_pacientes' %}" data-modo="id">
@@ -65,5 +65,5 @@
   </form>
   {% if avulsos %}<div class="small text-muted mt-2">Hoje:
     {% for x in avulsos %}<a href="{% url 'consultorio:atendimento' x.pk %}">{{ x.paciente.nome }}</a> ({{ x.data|time:"H:i" }}{% if x.finalizado %}, assinado{% endif %}){% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
-</div></div>
+</div></div>{% endif %}
 {% endblock %}

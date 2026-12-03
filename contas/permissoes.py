@@ -45,16 +45,29 @@ def mapa_permissoes(request):
 
 
 def medico_consultorio(request):
-    """Médico do usuário logado liberado para o Consultório (campo no cadastro do médico); senão None."""
+    """Médico do usuário logado, quando o perfil libera o módulo Consultório; senão None.
+
+    O perfil diz se pode entrar (e se pode atender: nível editar); o vínculo com o médico identifica quem
+    assina os registros e documentos.
+    """
     med = medico_do_usuario(request)
-    return med if med is not None and med.acesso_consultorio else None
+    return med if med is not None and tem_permissao(request, 'consultorio') else None
+
+
+def usa_menu_medico(request):
+    """Perfil marcado com "Usa o menu do médico" e Consultório liberado: menu próprio e entrada no Consultório."""
+    vinculo = getattr(request, 'vinculo', None)
+    return bool(vinculo and vinculo.perfil.menu_consultorio and medico_consultorio(request) is not None)
 
 
 def pagina_inicial(user, clinica_id):
-    """Para onde o usuário vai ao entrar: médico liberado cai no Consultório; os demais, no Dashboard."""
+    """Para onde o usuário vai ao entrar: perfil com menu do médico cai no Consultório; os demais, no Dashboard."""
     from cadastros.models import Medico
-    if clinica_id and Medico.objects.filter(clinica_id=clinica_id, usuario=user, ativo=True,
-                                            acesso_consultorio=True).exists():
+
+    from .models import Vinculo
+    v = Vinculo.objects.filter(usuario=user, clinica_id=clinica_id, ativo=True).select_related('perfil').first()
+    if (v and v.perfil.menu_consultorio and v.perfil.nivel('consultorio') != 'nenhum'
+            and Medico.objects.filter(clinica_id=clinica_id, usuario=user, ativo=True).exists()):
         return 'consultorio:fila'
     return 'painel:dashboard'
 

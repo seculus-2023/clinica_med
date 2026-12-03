@@ -45,10 +45,6 @@ class Medico(ClinicaModel):
         'Acesso ao prontuário', max_length=10, choices=ACESSO_PRONTUARIO, default='consulta',
         help_text='Define se o médico, ao entrar no sistema, pode ver o prontuário e se pode registrar dados. '
                   'Prevalece sobre o perfil de acesso do usuário vinculado.')
-    acesso_consultorio = models.BooleanField(
-        'Acessa o consultório', default=False,
-        help_text='Libera o módulo Consultório (atender o paciente, registrar a consulta e emitir receitas, atestados '
-                  'e pedidos de exame). Exige o usuário do sistema vinculado acima.')
     percentual_repasse = models.DecimalField('Repasse ao profissional (%)', max_digits=5, decimal_places=2,
                                              default=0, help_text='Percentual sobre o valor líquido recebido.')
     agenda_online = models.BooleanField('Aparece no agendamento online', default=True)

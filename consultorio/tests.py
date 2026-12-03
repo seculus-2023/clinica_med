@@ -15,19 +15,23 @@ class Base(TestCase):
         cls.clinica = Clinica.objects.create(nome='Clínica Teste')
         admin = Perfil.objects.create(clinica=cls.clinica, nome='Administrador',
                                       permissoes={m: 'editar' for m, _ in MODULOS})
-        perfil_med = Perfil.objects.create(clinica=cls.clinica, nome='Médico', permissoes={'agenda': 'ver'})
+        perfil_med = Perfil.objects.create(clinica=cls.clinica, nome='Médico', menu_consultorio=True,
+                                           permissoes={'agenda': 'ver', 'consultorio': 'editar'})
+        cls.perfil_rec = Perfil.objects.create(clinica=cls.clinica, nome='Recepção',
+                                               permissoes={'agenda': 'editar', 'dashboard': 'ver'})
         cls.u_med = Usuario.objects.create_user('dra', password='x')
         cls.u_med2 = Usuario.objects.create_user('dr2', password='x')
         cls.u_bloq = Usuario.objects.create_user('dr3', password='x')
         cls.u_adm = Usuario.objects.create_user('adm', password='x')
-        for u, p in ((cls.u_med, perfil_med), (cls.u_med2, perfil_med), (cls.u_bloq, perfil_med), (cls.u_adm, admin)):
+        cls.u_adm_med = Usuario.objects.create_user('admmed', password='x')
+        for u, p in ((cls.u_med, perfil_med), (cls.u_med2, perfil_med), (cls.u_bloq, cls.perfil_rec),
+                     (cls.u_adm, admin), (cls.u_adm_med, admin)):
             Vinculo.objects.create(usuario=u, clinica=cls.clinica, perfil=p)
         cls.medico = Medico.objects.create(clinica=cls.clinica, nome='Dra. Ana', registro='1234', uf_registro='SP',
-                                           usuario=cls.u_med, acesso_consultorio=True)
-        cls.medico2 = Medico.objects.create(clinica=cls.clinica, nome='Dr. Bruno', usuario=cls.u_med2,
-                                            acesso_consultorio=True)
-        cls.bloqueado = Medico.objects.create(clinica=cls.clinica, nome='Dr. Caio', usuario=cls.u_bloq,
-                                              acesso_consultorio=False)
+                                           usuario=cls.u_med)
+        cls.medico2 = Medico.objects.create(clinica=cls.clinica, nome='Dr. Bruno', usuario=cls.u_med2)
+        cls.bloqueado = Medico.objects.create(clinica=cls.clinica, nome='Dr. Caio', usuario=cls.u_bloq)
+        cls.medico_adm = Medico.objects.create(clinica=cls.clinica, nome='Dr. Diretor', usuario=cls.u_adm_med)
         cls.tipo = TipoAtendimento.objects.create(clinica=cls.clinica, nome='Consulta', duracao_minutos=30)
         cls.pac = Paciente.objects.create(clinica=cls.clinica, nome='Maria Souza', cpf='123.456.789-00')
         cls.amox = Medicamento.objects.create(clinica=cls.clinica, nome='Amoxicilina 500mg',
@@ -66,7 +70,7 @@ class AcessoTests(Base):
         self.assertEqual(r.status_code, 403)
         self.assertContains(r, 'exclusivo para médicos', status_code=403)
 
-    def test_medico_sem_liberacao_no_cadastro_nao_entra(self):
+    def test_medico_com_perfil_sem_consultorio_nao_entra(self):
         self.entrar(self.u_bloq)
         r = self.client.get(reverse('consultorio:fila'))
         self.assertEqual(r.status_code, 403)
@@ -222,6 +226,33 @@ class EntradaEMenuTests(Base):
             r = self.client.get(reverse('contas:selecionar_clinica'))
             self.assertRedirects(r, reverse('painel:dashboard'), fetch_redirect_response=False)
 
+    def test_medico_administrador_tem_tudo_com_menu_completo(self):
+        self.client.force_login(self.u_adm_med)
+        r = self.client.get(reverse('contas:selecionar_clinica'))
+        self.assertRedirects(r, reverse('painel:dashboard'), fetch_redirect_response=False)
+        r = self.client.get(reverse('painel:dashboard'))
+        self.assertContains(r, reverse('consultorio:fila'))       # Consultório no menu completo
+        self.assertContains(r, reverse('financeiro:lancamentos'))
+        self.assertNotContains(r, 'Pacientes do dia')
+        self.assertNotContains(r, 'Voltar ao menu do médico')
+        ag = Agendamento.objects.create(clinica=self.clinica, paciente=self.pac, medico=self.medico_adm,
+                                        tipo=self.tipo, inicio=self.ag.inicio, notificar=False)
+        self.client.post(reverse('consultorio:iniciar', args=[ag.pk]))
+        self.assertTrue(Atendimento.objects.filter(agendamento=ag, medico=self.medico_adm).exists())
+
+    def test_perfil_so_visualizar_nao_atende(self):
+        perfil = Perfil.objects.create(clinica=self.clinica, nome='Médico consulta',
+                                       permissoes={'consultorio': 'ver'})
+        Vinculo.objects.filter(usuario=self.u_med2).update(perfil=perfil)
+        self.entrar(self.u_med2)
+        r = self.client.get(reverse('consultorio:fila'))
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, reverse('consultorio:iniciar', args=[self.ag2.pk]))
+        r = self.client.post(reverse('consultorio:iniciar', args=[self.ag2.pk]))
+        self.assertEqual(r.status_code, 403)
+        self.assertContains(r, 'só permite visualizar', status_code=403)
+        self.assertFalse(Atendimento.objects.filter(agendamento=self.ag2).exists())
+
     def test_menu_do_medico_e_troca_para_o_completo(self):
         self.entrar(self.u_med)
         r = self.client.get(reverse('consultorio:fila'))
@@ -249,3 +280,18 @@ class EntradaEMenuTests(Base):
         self.entrar(self.u_med)
         r = self.client.get(reverse('consultorio:historico'), {'q': 'Maria'})
         self.assertEqual([x.pk for x in r.context['atendimentos']], [a.pk])
+
+
+class PerfisPadraoTests(TestCase):
+    def test_perfis_padrao_incluem_enfermagem_e_recepcao(self):
+        from contas.services import criar_perfis_padrao
+        clinica = Clinica.objects.create(nome='Nova')
+        perfis = criar_perfis_padrao(clinica)
+        self.assertTrue({'Administrador', 'Médico', 'Enfermagem', 'Recepção', 'Farmácia', 'Financeiro',
+                         'Call center'} <= set(perfis))
+        self.assertEqual(perfis['Médico'].nivel('consultorio'), 'editar')
+        self.assertTrue(perfis['Médico'].menu_consultorio)
+        self.assertEqual(perfis['Administrador'].nivel('consultorio'), 'editar')
+        self.assertFalse(perfis['Administrador'].menu_consultorio)
+        for nome in ('Enfermagem', 'Recepção', 'Farmácia', 'Financeiro', 'Call center'):
+            self.assertEqual(perfis[nome].nivel('consultorio'), 'nenhum', nome)

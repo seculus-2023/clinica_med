@@ -1,7 +1,7 @@
 """Consultório médico: fila do dia, tela única de atendimento e emissão de documentos.
 
-Acesso exclusivo do médico vinculado ao usuário, com "Acessa o consultório" marcado no cadastro.
-O médico só vê e altera os próprios atendimentos.
+Acesso pelo perfil (módulo Consultório) e exclusivo de usuário vinculado a um médico ativo: Visualizar consulta,
+Visualizar e editar atende e emite documentos. O médico só vê e altera os próprios atendimentos.
 """
 from datetime import datetime, timedelta
 from functools import wraps
@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 
 from agenda.models import Agendamento
 from cadastros.models import Especialidade, Medicamento, Paciente
-from contas.permissoes import medico_consultorio
+from contas.permissoes import medico_consultorio, tem_permissao
 from documentos.models import Documento, ModeloDocumento
 from prontuario.models import Atendimento, ExameLaboratorial, HistoricoClinico
 from prontuario.views import AtendimentoForm, _alerta_retorno, _escolher_modelo, registrar
@@ -27,19 +27,25 @@ from .services import ErroConsultorio
 
 
 # ------------------------------------------------------------------ acesso
-def somente_medico(view):
-    @wraps(view)
-    def wrapper(request, *args, **kwargs):
-        if not request.user.is_authenticated:
-            return redirect('contas:login')
-        if getattr(request, 'clinica', None) is None:
-            return redirect('contas:selecionar_clinica')
-        med = medico_consultorio(request)
-        if med is None:
-            return render(request, 'consultorio/sem_acesso.html', status=403)
-        request.medico = med
-        return view(request, *args, **kwargs)
-    return wrapper
+def somente_medico(view=None, acao='ver'):
+    """Médico vinculado ao usuário e perfil com o módulo Consultório (acao='editar' para atender/emitir)."""
+    def decorator(view):
+        @wraps(view)
+        def wrapper(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                return redirect('contas:login')
+            if getattr(request, 'clinica', None) is None:
+                return redirect('contas:selecionar_clinica')
+            med = medico_consultorio(request)
+            if med is None:
+                return render(request, 'consultorio/sem_acesso.html', status=403)
+            request.medico = med
+            request.pode_atender = tem_permissao(request, 'consultorio', 'editar')
+            if acao == 'editar' and not request.pode_atender:
+                return render(request, 'consultorio/sem_acesso.html', {'somente_leitura': True}, status=403)
+            return view(request, *args, **kwargs)
+        return wrapper
+    return decorator(view) if view else decorator
 
 
 def _atendimento(request, pk):
@@ -76,7 +82,7 @@ def fila(request):
         'cont': cont, 'total': len(ags), 'anterior': data - timedelta(days=1), 'seguinte': data + timedelta(days=1)})
 
 
-@somente_medico
+@somente_medico(acao='editar')
 @require_POST
 def iniciar(request, ag_pk):
     ag = get_object_or_404(Agendamento.objects.select_related('paciente'), pk=ag_pk, clinica=request.clinica,
@@ -90,7 +96,7 @@ def iniciar(request, ag_pk):
     return redirect('consultorio:atendimento', a.pk)
 
 
-@somente_medico
+@somente_medico(acao='editar')
 @require_POST
 def avulso(request):
     p = Paciente.objects.filter(clinica=request.clinica, pk=request.POST.get('paciente') or 0).first()
@@ -102,7 +108,7 @@ def avulso(request):
     return redirect('consultorio:atendimento', a.pk)
 
 
-@somente_medico
+@somente_medico(acao='editar')
 @require_POST
 def chamar(request, ag_pk):
     from senhas.services import ErroSenha, chamar_agendamento
@@ -189,6 +195,8 @@ def atendimento(request, pk):
     modelo = _escolher_modelo(request, request.medico, a)
     form = ConsultaForm(request.POST or None, instance=a, clinica=request.clinica, modelo=modelo)
     if request.method == 'POST':
+        if not request.pode_atender:
+            return render(request, 'consultorio/sem_acesso.html', {'somente_leitura': True}, status=403)
         if a.finalizado:
             if _ajax(request):
                 return JsonResponse({'ok': False, 'erro': 'Atendimento finalizado.'}, status=409)
@@ -216,9 +224,12 @@ def atendimento(request, pk):
 
     aba = request.GET.get('aba') if request.GET.get('aba') in ABAS else ('receita' if request.GET.get('repetir')
                                                                         else 'anamnese')
-    if a.finalizado and aba in ('anamnese', 'exame', 'conduta'):
+    leitura = a.finalizado or not request.pode_atender  # registro só para leitura
+    if not request.pode_atender and aba not in ('registro', 'documentos'):
+        aba = 'registro'
+    elif a.finalizado and aba in ('anamnese', 'exame', 'conduta'):
         aba = 'documentos'
-    elif not a.finalizado and aba == 'registro':
+    elif not leitura and aba == 'registro':
         aba = 'anamnese'
     docs = list(Documento.objects.filter(atendimento=a).prefetch_related('itens__medicamento').order_by('data'))
     exames = {}
@@ -226,6 +237,7 @@ def atendimento(request, pk):
         exames.setdefault(e.grupo or 'Outros', []).append(e)
     ctx = {
         'a': a, 'p': a.paciente, 'ag': a.agendamento, 'form': form, 'aba': aba, 'docs': docs,
+        'leitura': leitura, 'pode_atender': request.pode_atender,
         'cids_sel': list(a.cids_secundarios.all()), 'linhas': _linhas_receita(request, a),
         'exames_catalogo': sorted(exames.items()), 'modelos': services.modelos_documento(request.clinica),
         'especialidades': Especialidade.objects.filter(clinica=request.clinica, ativo=True),
@@ -254,7 +266,7 @@ def _int(v):
         return None
 
 
-@somente_medico
+@somente_medico(acao='editar')
 @require_POST
 def emitir(request, pk, tipo):
     a = _atendimento(request, pk)
@@ -303,7 +315,7 @@ def _avisos(request, docs):
             _avisos_seguranca(request, d)
 
 
-@somente_medico
+@somente_medico(acao='editar')
 @require_POST
 def excluir(request, pk, doc_pk):
     a = _atendimento(request, pk)

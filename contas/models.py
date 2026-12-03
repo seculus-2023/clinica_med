@@ -8,6 +8,7 @@ from django.utils import timezone
 MODULOS = [
     ('dashboard', 'Dashboard'),
     ('agenda', 'Agenda'),
+    ('consultorio', 'Consultório médico (atendimento)'),
     ('cadastros', 'Cadastros'),
     ('sessoes', 'Pacotes de sessões'),
     ('estoque', 'Estoque'),
@@ -167,6 +168,10 @@ class Perfil(ClinicaModel):
     apenas_propria_agenda = models.BooleanField(
         'Médico vê apenas a própria agenda', default=False,
         help_text='Se o usuário estiver vinculado a um médico, verá somente os próprios atendimentos.')
+    menu_consultorio = models.BooleanField(
+        'Usa o menu do médico', default=False,
+        help_text='Ao entrar, o usuário vinculado a um médico cai direto no Consultório e vê o menu do médico '
+                  '(com opção de abrir o menu completo). Deixe desmarcado para quem administra a clínica.')
 
     class Meta:
         verbose_name = 'Perfil de acesso'

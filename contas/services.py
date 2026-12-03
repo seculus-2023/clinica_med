@@ -1,19 +1,31 @@
 from .models import MODULOS, Perfil
 
+
+def _perms(**niveis):
+    """Todos os módulos sem acesso, exceto os informados."""
+    return {m: niveis.get(m, 'nenhum') for m, _ in MODULOS}
+
+
+# nome: (permissões, médico vê só a própria agenda, usa o menu do médico, descrição)
 PERFIS_PADRAO = {
-    'Administrador': ({m: 'editar' for m, _ in MODULOS}, False, 'Acesso total à clínica'),
-    'Recepção': ({'dashboard': 'ver', 'agenda': 'editar', 'cadastros': 'editar', 'sessoes': 'editar',
-                  'estoque': 'ver', 'farmacia': 'editar', 'financeiro': 'ver', 'convenios': 'ver', 'prontuario': 'nenhum', 'documentos': 'ver', 'callcenter': 'editar',
-                  'ouvidoria': 'nenhum', 'relatorios': 'ver', 'administrativo': 'nenhum'}, False, 'Agenda, cadastros e atendimento'),
-    'Médico': ({'dashboard': 'ver', 'agenda': 'editar', 'cadastros': 'ver', 'sessoes': 'ver',
-                'estoque': 'ver', 'farmacia': 'ver', 'financeiro': 'nenhum', 'prontuario': 'ver', 'documentos': 'editar', 'callcenter': 'ver',
-                'relatorios': 'ver', 'administrativo': 'nenhum'}, True, 'Própria agenda, prescrições e documentos'),
-    'Financeiro': ({'dashboard': 'ver', 'agenda': 'ver', 'cadastros': 'ver', 'sessoes': 'editar',
-                    'estoque': 'editar', 'farmacia': 'editar', 'financeiro': 'editar', 'convenios': 'editar', 'prontuario': 'nenhum', 'documentos': 'nenhum', 'callcenter': 'ver',
-                    'relatorios': 'ver', 'administrativo': 'nenhum'}, False, 'Financeiro, estoque e pacotes'),
-    'Call center': ({'dashboard': 'ver', 'agenda': 'editar', 'cadastros': 'ver', 'sessoes': 'ver',
-                     'estoque': 'nenhum', 'financeiro': 'nenhum', 'prontuario': 'nenhum', 'documentos': 'nenhum', 'callcenter': 'editar',
-                     'relatorios': 'nenhum', 'administrativo': 'nenhum'}, False, 'Contato com pacientes'),
+    'Administrador': ({m: 'editar' for m, _ in MODULOS}, False, False,
+                      'Acesso total à clínica (inclusive o Consultório, se o usuário for médico)'),
+    'Médico': (_perms(dashboard='ver', agenda='editar', consultorio='editar', cadastros='ver', sessoes='ver',
+                      estoque='ver', farmacia='ver', prontuario='ver', documentos='editar', callcenter='ver',
+                      relatorios='ver'), True, True, 'Consultório, própria agenda, prescrições e documentos'),
+    'Enfermagem': (_perms(dashboard='ver', agenda='editar', cadastros='ver', sessoes='ver', estoque='ver',
+                          farmacia='editar', prontuario='ver', documentos='ver', callcenter='ver'), False, False,
+                   'Acolhimento, agenda do dia, administração de medicamentos e consulta ao prontuário'),
+    'Recepção': (_perms(dashboard='ver', agenda='editar', cadastros='editar', sessoes='editar', estoque='ver',
+                        farmacia='editar', financeiro='ver', convenios='ver', documentos='ver', callcenter='editar',
+                        relatorios='ver'), False, False, 'Agenda, cadastros e atendimento'),
+    'Farmácia': (_perms(dashboard='ver', cadastros='ver', estoque='editar', farmacia='editar', documentos='ver',
+                        relatorios='ver'), False, False, 'Dispensação de medicamentos, estoque e controlados'),
+    'Financeiro': (_perms(dashboard='ver', agenda='ver', cadastros='ver', sessoes='editar', estoque='editar',
+                          farmacia='editar', financeiro='editar', convenios='editar', callcenter='ver',
+                          relatorios='ver'), False, False, 'Financeiro, estoque e pacotes'),
+    'Call center': (_perms(dashboard='ver', agenda='editar', cadastros='ver', sessoes='ver', callcenter='editar'),
+                    False, False, 'Contato com pacientes'),
 }
 
 
@@ -28,11 +40,12 @@ def preparar_clinica(clinica):
     return perfis
 
 
-def criar_perfis_padrao(clinica):
+def criar_perfis_padrao(clinica, modelo=Perfil):
     criados = {}
-    for nome, (perms, propria, desc) in PERFIS_PADRAO.items():
-        p, _ = Perfil.objects.get_or_create(
+    for nome, (perms, propria, menu, desc) in PERFIS_PADRAO.items():
+        p, _ = modelo.objects.get_or_create(
             clinica=clinica, nome=nome,
-            defaults={'permissoes': perms, 'apenas_propria_agenda': propria, 'descricao': desc})
+            defaults={'permissoes': perms, 'apenas_propria_agenda': propria, 'menu_consultorio': menu,
+                      'descricao': desc})
         criados[nome] = p
     return criados

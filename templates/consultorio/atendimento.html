@@ -21,7 +21,7 @@
   <a href="{% url 'consultorio:fila' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Pacientes do dia</a>
 </div>
 {% include "prontuario/_cabecalho.html" %}
-{% if ag.teleconsulta and not a.finalizado %}{% include "prontuario/_teleconsulta.html" %}{% endif %}
+{% if ag.teleconsulta and not leitura %}{% include "prontuario/_teleconsulta.html" %}{% endif %}
 
 <div class="row g-3">
   {# ------------------------------------------------ resumo clínico #}
@@ -54,23 +54,23 @@
   {# ------------------------------------------------ área de trabalho #}
   <div class="col-xl-9 order-1 order-xl-2">
     <ul class="nav nav-tabs cons-abas flex-nowrap overflow-auto mb-3" role="tablist">
-      {% if a.finalizado %}
+      {% if leitura %}
       <li class="nav-item"><button class="nav-link {% if aba == 'registro' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-registro" data-aba="registro" type="button"><i class="bi bi-journal-text"></i> Registro</button></li>
       {% else %}
       <li class="nav-item"><button class="nav-link {% if aba == 'anamnese' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-anamnese" data-aba="anamnese" type="button">Anamnese</button></li>
       <li class="nav-item"><button class="nav-link {% if aba == 'exame' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-exame" data-aba="exame" type="button">Exame físico</button></li>
       <li class="nav-item"><button class="nav-link {% if aba == 'conduta' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-conduta" data-aba="conduta" type="button">Diagnóstico</button></li>
       {% endif %}
-      <li class="nav-item"><button class="nav-link {% if aba == 'receita' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-receita" data-aba="receita" type="button">Receita</button></li>
-      <li class="nav-item"><button class="nav-link {% if aba == 'atestado' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-atestado" data-aba="atestado" type="button">Atestado</button></li>
-      <li class="nav-item"><button class="nav-link {% if aba == 'exames' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-exames" data-aba="exames" type="button">Exames</button></li>
-      <li class="nav-item"><button class="nav-link {% if aba == 'outros' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-outros" data-aba="outros" type="button">Encaminhar / outros</button></li>
+      {% if pode_atender %}<li class="nav-item"><button class="nav-link {% if aba == 'receita' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-receita" data-aba="receita" type="button">Receita</button></li>{% endif %}
+      {% if pode_atender %}<li class="nav-item"><button class="nav-link {% if aba == 'atestado' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-atestado" data-aba="atestado" type="button">Atestado</button></li>{% endif %}
+      {% if pode_atender %}<li class="nav-item"><button class="nav-link {% if aba == 'exames' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-exames" data-aba="exames" type="button">Exames</button></li>{% endif %}
+      {% if pode_atender %}<li class="nav-item"><button class="nav-link {% if aba == 'outros' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-outros" data-aba="outros" type="button">Encaminhar / outros</button></li>{% endif %}
       <li class="nav-item"><button class="nav-link {% if aba == 'documentos' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#aba-documentos" data-aba="documentos" type="button">Documentos <span class="badge text-bg-secondary">{{ docs|length }}</span></button></li>
     </ul>
 
     <div class="tab-content cons-conteudo">
-    {% if a.finalizado %}
-      {# ---------- registro assinado (somente leitura) #}
+    {% if leitura %}
+      {# ---------- registro assinado ou perfil só de visualização (somente leitura) #}
       <div class="tab-pane fade {% if aba == 'registro' %}show active{% endif %}" id="aba-registro">
         <div class="card"><div class="card-body small">
           {% if a.queixa_principal %}<p><b>Queixa principal:</b> {{ a.queixa_principal|linebreaksbr }}</p>{% endif %}
@@ -82,7 +82,7 @@
           {% if a.conduta %}<p><b>Conduta:</b> {{ a.conduta|linebreaksbr }}</p>{% endif %}
           {% if a.orientacoes %}<p><b>Orientações:</b> {{ a.orientacoes|linebreaksbr }}</p>{% endif %}
           {% if a.retorno_em %}<p><b>Retorno sugerido:</b> {{ a.retorno_em|date:"d/m/Y" }}</p>{% endif %}
-          <p class="text-muted mb-0">Registro assinado: complementos só por adendo, no prontuário do paciente.</p>
+          <p class="text-muted mb-0">{% if a.finalizado %}Registro assinado: complementos só por adendo, no prontuário do paciente.{% else %}Atendimento em andamento — seu perfil permite só visualizar.{% endif %}</p>
         </div></div>
       </div>
     {% else %}
@@ -262,7 +262,7 @@
                 <span class="small text-muted">· {{ d.data|time:"H:i" }}</span>
                 <div class="small text-muted">{% if d.tem_itens %}{% for i in d.itens.all %}{{ i.nome }}{% if not forloop.last %}; {% endif %}{% endfor %}{% else %}{{ d.conteudo|truncatechars:110 }}{% endif %}</div></div>
               <a href="{% url 'consultorio:imprimir' a.pk %}?docs={{ d.pk }}" target="_blank" rel="noopener" class="btn btn-sm btn-light border"><i class="bi bi-printer"></i> Imprimir</a>
-              {% if not a.finalizado %}<form method="post" action="{% url 'consultorio:excluir' a.pk d.pk %}" data-confirm="Excluir este documento?">{% csrf_token %}<button class="btn btn-sm btn-light border text-danger" aria-label="Excluir"><i class="bi bi-trash"></i></button></form>{% endif %}
+              {% if pode_atender and not a.finalizado %}<form method="post" action="{% url 'consultorio:excluir' a.pk d.pk %}" data-confirm="Excluir este documento?">{% csrf_token %}<button class="btn btn-sm btn-light border text-danger" aria-label="Excluir"><i class="bi bi-trash"></i></button></form>{% endif %}
             </div>
             {% empty %}<div class="vazio">Nenhum documento emitido neste atendimento.</div>{% endfor %}
           </div>
@@ -270,7 +270,7 @@
       </div>
     </div>
 
-    {% if not a.finalizado %}
+    {% if not leitura %}
     <div class="barra-acoes d-flex flex-wrap gap-2 align-items-center">
       <span class="small text-muted me-auto" id="statusSalvo"><i class="bi bi-cloud-check"></i> Salvo automaticamente a cada minuto.</span>
       <button type="button" class="btn btn-outline-primary" id="btnSalvar"><i class="bi bi-save"></i> Salvar</button>

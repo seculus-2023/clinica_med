@@ -184,7 +184,7 @@
           {% endif %}
         </div>
       </details>
-      {% if acesso_consultorio %}
+      {% if menu_medico_disponivel %}
       <form method="post" action="{% url 'consultorio:trocar_menu' %}" class="mt-3">{% csrf_token %}<input type="hidden" name="menu" value="medico">
         <button class="item w-100 border-0 bg-transparent text-start"><i class="bi bi-arrow-left-circle"></i>Voltar ao menu do médico</button></form>
       {% endif %}
