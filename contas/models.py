@@ -145,6 +145,7 @@ class Clinica(models.Model):
 
 class Usuario(AbstractUser):
     telefone = models.CharField('Celular / WhatsApp', max_length=20, blank=True)
+    foto = models.ImageField(upload_to='usuarios/', blank=True, null=True)
 
     class Meta:
         verbose_name = 'Usuário'

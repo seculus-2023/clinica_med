@@ -11,7 +11,7 @@
   <thead><tr><th>Nome</th><th>Login</th><th>E-mail</th><th>Perfil</th><th>Último acesso</th><th>Situação</th><th></th></tr></thead>
   <tbody>
   {% for v in vinculos %}
-    <tr><td class="fw-semibold">{{ v.usuario.get_full_name|default:"-" }}</td><td>{{ v.usuario.username }}</td><td>{{ v.usuario.email|default:"-" }}</td>
+    <tr><td class="fw-semibold">{% if v.usuario.foto %}<img src="{{ v.usuario.foto.url }}" alt="" class="rounded-circle me-2" style="width:32px;height:32px;object-fit:cover;">{% else %}<i class="bi bi-person-circle fs-4 text-muted me-2 align-middle"></i>{% endif %}{{ v.usuario.get_full_name|default:"-" }}</td><td>{{ v.usuario.username }}</td><td>{{ v.usuario.email|default:"-" }}</td>
       <td><span class="badge text-bg-light border">{{ v.perfil }}</span></td>
       <td>{{ v.usuario.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
       <td>{% if v.ativo %}<span class="badge text-bg-success">Ativo</span>{% else %}<span class="badge text-bg-secondary">Inativo</span>{% endif %}</td>

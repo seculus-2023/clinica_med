@@ -98,9 +98,10 @@ def usuario_form(request, pk=None):
     inicial = {}
     if vinculo:
         inicial = {'username': usuario.username, 'first_name': usuario.first_name, 'last_name': usuario.last_name,
-                   'email': usuario.email, 'telefone': usuario.telefone, 'perfil': vinculo.perfil,
-                   'ativo': vinculo.ativo}
-    form = UsuarioClinicaForm(request.POST or None, initial=inicial, clinica=request.clinica, usuario=usuario)
+                   'email': usuario.email, 'telefone': usuario.telefone, 'foto': usuario.foto,
+                   'perfil': vinculo.perfil, 'ativo': vinculo.ativo}
+    form = UsuarioClinicaForm(request.POST or None, request.FILES or None, initial=inicial,
+                              clinica=request.clinica, usuario=usuario)
     if request.method == 'POST' and form.is_valid() and not vinculo and _limite(request, 'usuarios'):
         messages.error(request, 'Limite de usuários do seu plano atingido. Faça upgrade em "Minha assinatura".')
     elif request.method == 'POST' and form.is_valid():
@@ -110,6 +111,10 @@ def usuario_form(request, pk=None):
             setattr(u, campo, d[campo])
         if d['senha']:
             u.set_password(d['senha'])
+        if 'foto' in form.changed_data:  # foto nova enviada ou "Limpar" marcado: apaga a antiga
+            if u.foto:
+                u.foto.delete(save=False)
+            u.foto = d['foto'] or None
         u.save()
         if vinculo:
             vinculo.perfil = d['perfil']
@@ -120,7 +125,8 @@ def usuario_form(request, pk=None):
         messages.success(request, 'Usuário salvo.')
         return redirect('contas:usuarios')
     return render(request, 'form_simples.html', {
-        'form': form, 'titulo': 'Editar usuário' if vinculo else 'Novo usuário', 'voltar': 'contas:usuarios'})
+        'form': form, 'titulo': 'Editar usuário' if vinculo else 'Novo usuário', 'voltar': 'contas:usuarios',
+        'multipart': True})
 
 
 # ---------------- Perfis de acesso ----------------

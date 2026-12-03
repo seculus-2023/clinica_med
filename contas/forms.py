@@ -101,6 +101,7 @@ class UsuarioClinicaForm(forms.Form):
     last_name = forms.CharField(label='Sobrenome', max_length=150, required=False)
     email = forms.EmailField(label='E-mail', required=False)
     telefone = forms.CharField(label='Celular / WhatsApp', max_length=20, required=False)
+    foto = forms.ImageField(label='Foto', required=False, help_text='JPG ou PNG, até 3 MB.')
     perfil = forms.ModelChoiceField(label='Perfil de acesso', queryset=Perfil.objects.none())
     senha = forms.CharField(label='Senha', widget=forms.PasswordInput, required=False,
                             help_text='Obrigatória para novo usuário. Deixe vazio para manter a atual.')
@@ -121,6 +122,12 @@ class UsuarioClinicaForm(forms.Form):
         if qs.exists():
             raise forms.ValidationError('Já existe um usuário com este login.')
         return u
+
+    def clean_foto(self):
+        foto = self.cleaned_data.get('foto')
+        if foto and foto.size > 3 * 1024 * 1024:
+            raise forms.ValidationError('A foto deve ter no máximo 3 MB.')
+        return foto
 
     def clean(self):
         dados = super().clean()
