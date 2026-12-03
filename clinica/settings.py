@@ -149,6 +149,29 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+
+# ---- Backup do banco (python manage.py backup_banco / restaurar_banco - ver painel/management/commands) ----
+# Gera um .sql.gz com pg_dump em BACKUP_PASTA e apaga os mais antigos, mantendo os BACKUP_MANTER mais recentes.
+def _cliente_postgres(nome):
+    """Caminho de um executável do cliente PostgreSQL: o PATH, senão a versão mais nova em Program Files."""
+    import glob
+    import shutil
+    achado = shutil.which(nome)
+    if achado:
+        return achado
+    candidatos = sorted(glob.glob(rf'C:\Program Files\PostgreSQL\*\bin\{nome}.exe'))
+    return candidatos[-1] if candidatos else nome
+
+
+BACKUP_PASTA = env('BACKUP_PASTA', '') or str(BASE_DIR / 'Backup')
+BACKUP_MANTER = int(env('BACKUP_MANTER', '14'))
+# caminho do pg_dump, se não for achado sozinho (ex.: C:\Program Files\PostgreSQL\17\bin\pg_dump.exe)
+PG_DUMP = env('PG_DUMP', '') or _cliente_postgres('pg_dump')
+# psql usado pelo "restaurar_banco"; padrão: o que fica ao lado do PG_DUMP
+PG_PSQL = env('PG_PSQL', '') or (
+    str(Path(PG_DUMP).with_name('psql.exe' if PG_DUMP.lower().endswith('.exe') else 'psql'))
+    if Path(PG_DUMP).is_absolute() else _cliente_postgres('psql'))
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_URL = 'contas:login'

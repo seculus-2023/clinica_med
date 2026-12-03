@@ -3,6 +3,8 @@ db.sqlite3
 media/
 privado/
 backups/
+Backup/*
+!Backup/*.bat
 staticfiles/
 __pycache__/
 *.pyc
