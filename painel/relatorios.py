@@ -16,26 +16,45 @@ from contas.permissoes import acesso, medico_restrito, tem_permissao
 from estoque.models import MovimentoEstoque, Produto
 from financeiro.models import FORMAS_PAGAMENTO, Lancamento
 
+# (código, título, ícone, módulo que libera o relatório, área)
 RELATORIOS = [
-    ('indicadores', 'Indicadores gerenciais (BI)', 'bi-speedometer2', 'relatorios'),
-    ('repasse', 'Repasse médico (split)', 'bi-people', 'financeiro'),
-    ('convenios', 'Faturamento por convênio', 'bi-building-check', 'financeiro'),
-    ('nps', 'Pesquisa de satisfação (NPS)', 'bi-star', 'callcenter'),
-    ('agendamentos', 'Agendamentos por período', 'bi-calendar3', 'agenda'),
-    ('produtividade', 'Produtividade por profissional', 'bi-person-badge', 'agenda'),
-    ('atendentes', 'Atendimentos por atendente (senhas)', 'bi-ticket-perforated', 'agenda'),
-    ('tipos', 'Atendimentos por tipo', 'bi-tags', 'agenda'),
-    ('faltas', 'Faltas e cancelamentos', 'bi-calendar-x', 'agenda'),
-    ('financeiro', 'Lançamentos financeiros', 'bi-cash-coin', 'financeiro'),
-    ('categorias', 'Receitas e despesas por categoria', 'bi-pie-chart', 'financeiro'),
-    ('inadimplencia', 'Inadimplência (receitas vencidas)', 'bi-exclamation-triangle', 'financeiro'),
-    ('sessoes', 'Pacotes de sessões', 'bi-stack', 'sessoes'),
-    ('pacientes', 'Pacientes cadastrados', 'bi-people', 'cadastros'),
-    ('aniversariantes', 'Aniversariantes do período', 'bi-gift', 'cadastros'),
-    ('estoque', 'Posição de estoque', 'bi-box-seam', 'estoque'),
-    ('movimentos', 'Movimentações de estoque', 'bi-arrow-left-right', 'estoque'),
-    ('callcenter', 'Call center / satisfação', 'bi-headset', 'callcenter'),
-    ('ouvidoria', 'Ouvidoria (manifestações)', 'bi-megaphone', 'ouvidoria'),
+    ('visao_geral', 'Visão geral da clínica (todas as áreas)', 'bi-grid-1x2', 'relatorios', 'Geral'),
+    ('indicadores', 'Indicadores gerenciais (BI)', 'bi-speedometer2', 'relatorios', 'Geral'),
+    ('agendamentos', 'Agendamentos por período', 'bi-calendar3', 'agenda', 'Agenda e atendimento'),
+    ('produtividade', 'Produtividade por profissional', 'bi-person-badge', 'agenda', 'Agenda e atendimento'),
+    ('tipos', 'Atendimentos por tipo', 'bi-tags', 'agenda', 'Agenda e atendimento'),
+    ('faltas', 'Faltas e cancelamentos', 'bi-calendar-x', 'agenda', 'Agenda e atendimento'),
+    ('atendentes', 'Atendimentos por atendente (senhas)', 'bi-ticket-perforated', 'agenda', 'Agenda e atendimento'),
+    ('sessoes', 'Pacotes de sessões', 'bi-stack', 'sessoes', 'Agenda e atendimento'),
+    ('locacoes', 'Locação de salas e equipamentos', 'bi-door-open', 'agenda', 'Agenda e atendimento'),
+    ('diagnosticos', 'Diagnósticos por CID (perfil epidemiológico)', 'bi-clipboard2-pulse', 'prontuario',
+     'Prontuário e documentos'),
+    ('documentos_emitidos', 'Documentos emitidos (receitas, atestados...)', 'bi-file-earmark-medical', 'documentos',
+     'Prontuário e documentos'),
+    ('internacoes', 'Internações no período', 'bi-hospital', 'internacao', 'Internação'),
+    ('indicadores_hospitalares', 'Indicadores hospitalares (ocupação, permanência, mortalidade)', 'bi-activity',
+     'internacao', 'Internação'),
+    ('horas_enfermagem', 'Horas da enfermagem no mês', 'bi-clock-history', 'escala', 'Enfermagem'),
+    ('faltas_enfermagem', 'Faltas e coberturas de plantão', 'bi-person-x', 'escala', 'Enfermagem'),
+    ('dispensacoes', 'Dispensações da farmácia', 'bi-capsule', 'farmacia', 'Farmácia e estoque'),
+    ('medicamentos_dispensados', 'Consumo de medicamentos (curva ABC)', 'bi-bar-chart-steps', 'farmacia',
+     'Farmácia e estoque'),
+    ('controlados', 'Livro de controlados (Portaria 344)', 'bi-journal-medical', 'farmacia', 'Farmácia e estoque'),
+    ('estoque', 'Posição de estoque', 'bi-box-seam', 'estoque', 'Farmácia e estoque'),
+    ('movimentos', 'Movimentações de estoque', 'bi-arrow-left-right', 'estoque', 'Farmácia e estoque'),
+    ('financeiro', 'Lançamentos financeiros', 'bi-cash-coin', 'financeiro', 'Financeiro e convênios'),
+    ('categorias', 'Receitas e despesas por categoria', 'bi-pie-chart', 'financeiro', 'Financeiro e convênios'),
+    ('inadimplencia', 'Inadimplência (receitas vencidas)', 'bi-exclamation-triangle', 'financeiro',
+     'Financeiro e convênios'),
+    ('repasse', 'Repasse médico (split)', 'bi-people', 'financeiro', 'Financeiro e convênios'),
+    ('convenios', 'Faturamento por convênio', 'bi-building-check', 'financeiro', 'Financeiro e convênios'),
+    ('guias_tiss', 'Guias TISS emitidas', 'bi-file-earmark-text', 'convenios', 'Financeiro e convênios'),
+    ('glosas', 'Glosas por operadora', 'bi-shield-exclamation', 'convenios', 'Financeiro e convênios'),
+    ('pacientes', 'Pacientes cadastrados', 'bi-people', 'cadastros', 'Pacientes e relacionamento'),
+    ('aniversariantes', 'Aniversariantes do período', 'bi-gift', 'cadastros', 'Pacientes e relacionamento'),
+    ('nps', 'Pesquisa de satisfação (NPS)', 'bi-star', 'callcenter', 'Pacientes e relacionamento'),
+    ('callcenter', 'Call center / satisfação', 'bi-headset', 'callcenter', 'Pacientes e relacionamento'),
+    ('ouvidoria', 'Ouvidoria (manifestações)', 'bi-megaphone', 'ouvidoria', 'Pacientes e relacionamento'),
 ]
 
 
@@ -58,6 +77,9 @@ def _gerar(tipo, c, ini, fim, request):
     if medico:
         ags = ags.filter(medico_id=medico)
     total = None
+    from .relatorios_modulos import GERADORES
+    if tipo in GERADORES:
+        return GERADORES[tipo](c, ini, fim, ini_dt, fim_dt, request)
     if tipo == 'indicadores':
         return _indicadores(c, ini, fim, ags, request)
     if tipo == 'repasse':
@@ -338,7 +360,10 @@ def relatorios(request):
     hoje = timezone.localdate()
     ini = parse_date(request.GET.get('de', '')) or hoje.replace(day=1)
     fim = parse_date(request.GET.get('ate', '')) or hoje
-    ctx = {'relatorios': disponiveis, 'tipo': tipo, 'de': ini, 'ate': fim,
+    grupos = {}
+    for r in disponiveis:
+        grupos.setdefault(r[4], []).append(r)
+    ctx = {'relatorios': disponiveis, 'grupos': list(grupos.items()), 'tipo': tipo, 'de': ini, 'ate': fim,
            'medicos': Medico.objects.filter(clinica=request.clinica), 'medico_sel': request.GET.get('medico', '')}
     info = next((r for r in disponiveis if r[0] == tipo), None)
     if info:

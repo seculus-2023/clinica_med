@@ -9,7 +9,7 @@ from django.utils import timezone
 from agenda.models import Agendamento, PacoteSessao
 from cadastros.models import Paciente
 from callcenter.models import ContatoPaciente
-from contas.permissoes import acesso, medico_restrito, tem_permissao
+from contas.permissoes import acesso, medico_do_usuario, medico_restrito, tem_permissao
 from estoque.models import Produto
 from financeiro.models import Lancamento
 
@@ -56,6 +56,7 @@ def dashboard(request):
         'callcenter': ContatoPaciente.objects.filter(
             clinica=c, status__in=('pendente', 'em_andamento', 'sem_resposta'), data_prevista__lte=hoje).count(),
         'ver_financeiro': tem_permissao(request, 'financeiro'),
+        'e_medico': medico_do_usuario(request) is not None,  # mostra o botão "Instalar app do médico"
     }
     # pacotes com poucas sessões restantes (avisar renovação)
     ctx['pacotes_acabando'] = [p for p in PacoteSessao.objects.filter(clinica=c, status='ativo').select_related(

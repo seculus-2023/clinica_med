@@ -5,6 +5,7 @@
 <div class="page-head">
   <div><h1><i class="bi bi-grid-1x2"></i>Olá, {{ user.first_name|default:user.username }}</h1><p>{{ hoje|date:"l, d \d\e F \d\e Y" }} · {{ request.clinica.nome }}</p></div>
   <div class="d-flex gap-2 flex-wrap">
+    {% if e_medico %}<a href="{% url 'areamedica:agenda' %}?instalar=1" target="_blank" rel="noopener" class="btn btn-success" title="Abre a área do médico para instalar o aplicativo no celular ou no computador"><i class="bi bi-phone"></i> Instalar app do médico</a>{% endif %}
     {% if perm|edita:'agenda' %}<a href="{% url 'agenda:marcar' %}" class="btn btn-primary"><i class="bi bi-calendar-plus"></i> Marcar consulta</a>{% endif %}
     {% if perm|pode:'agenda' %}<a href="{% url 'agenda:dia' %}" class="btn btn-outline-primary"><i class="bi bi-list-check"></i> Agenda do dia</a>{% endif %}
   </div>

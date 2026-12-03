@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block titulo %}Relatórios{% endblock %}
 {% block conteudo %}
-<div class="page-head"><div><h1><i class="bi bi-file-bar-graph"></i>Relatórios</h1><p>Escolha o relatório, o período e exporte para CSV (Excel) ou imprima.</p></div></div>
+<div class="page-head"><div><h1><i class="bi bi-file-bar-graph"></i>Relatórios</h1><p>Escolha o relatório, o período e exporte para Excel, CSV ou PDF.</p></div></div>
 <form class="card mb-3 no-print"><div class="card-body filtros">
   <div style="flex: 1 1 260px;"><label class="form-label small mb-0" for="rTipo">Relatório</label>
-    <select name="tipo" id="rTipo" class="form-select">{% for r in relatorios %}<option value="{{ r.0 }}" {% if tipo == r.0 %}selected{% endif %}>{{ r.1 }}</option>{% endfor %}</select></div>
+    <select name="tipo" id="rTipo" class="form-select">{% for area, lista in grupos %}<optgroup label="{{ area }}">{% for r in lista %}<option value="{{ r.0 }}" {% if tipo == r.0 %}selected{% endif %}>{{ r.1 }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
   <div><label class="form-label small mb-0" for="rDe">De</label><input type="date" id="rDe" name="de" value="{{ de|date:'Y-m-d' }}" class="form-control"></div>
   <div><label class="form-label small mb-0" for="rAte">Até</label><input type="date" id="rAte" name="ate" value="{{ ate|date:'Y-m-d' }}" class="form-control"></div>
   <div><label class="form-label small mb-0" for="rMed">Profissional</label><select name="medico" id="rMed" class="form-select"><option value="">Todos</option>{% for m in medicos %}<option value="{{ m.pk }}" {% if medico_sel == m.pk|stringformat:'s' %}selected{% endif %}>{{ m.nome }}</option>{% endfor %}</select></div>
@@ -23,8 +23,11 @@
   </table></div>
 </div>
 {% else %}
-<div class="row g-3">{% for r in relatorios %}
+{% for area, lista in grupos %}
+<h2 class="h6 text-muted text-uppercase mt-4 mb-2">{{ area }}</h2>
+<div class="row g-3">{% for r in lista %}
   <div class="col-md-6 col-xl-4"><a class="kpi-link" href="?tipo={{ r.0 }}"><div class="card kpi"><div class="ic ic-teal"><i class="bi {{ r.2 }}"></i></div><div><div class="fw-semibold">{{ r.1 }}</div></div></div></a></div>
 {% endfor %}</div>
+{% endfor %}
 {% endif %}
 {% endblock %}
