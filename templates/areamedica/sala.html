@@ -6,7 +6,7 @@
     <a href="{% url 'areamedica:salas' %}" class="am-icone" aria-label="Voltar para as salas"><i class="bi bi-arrow-left"></i></a>
     <div class="am-quem">
       <div class="am-nome">{{ r.nome }}</div>
-      <div class="am-clinica">{% if r.tipo == 'sala' %}{{ r.get_composicao_display }}{% else %}Equipamento{% endif %}</div>
+      <div class="am-clinica">{% if r.eh_sala %}{{ r.get_composicao_display }}{% else %}Equipamento{% endif %}</div>
     </div>
     {% include "areamedica/_menu.html" %}
   </div>
@@ -56,7 +56,7 @@
 
   {% if itens %}
   <section class="am-bloco">
-    <h2>O que {% if r.tipo == 'sala' %}a sala oferece{% else %}acompanha{% endif %}</h2>
+    <h2>O que {% if r.eh_sala %}a sala oferece{% else %}acompanha{% endif %}</h2>
     <ul class="small mb-0 ps-3">{% for i in itens %}<li>{{ i.descricao }}{% if i.quantidade != 1 %} ({{ i.quantidade|floatformat:"-2" }}){% endif %} <span class="text-muted">· {{ i.get_categoria_display }}</span></li>{% endfor %}</ul>
   </section>
   {% endif %}

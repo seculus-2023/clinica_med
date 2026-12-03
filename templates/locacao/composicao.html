@@ -3,7 +3,7 @@
 {% block conteudo %}
 <div class="page-head">
   <div><h1><i class="bi bi-list-check"></i>Composição e checklist: {{ recurso }}</h1>
-    <p>{% if recurso.tipo == 'sala' %}{{ recurso.get_composicao_display }}. {% endif %}Estes itens viram o checklist de preparo de cada locação confirmada; os marcados em “Conferir na devolução” também entram no checklist de devolução.</p></div>
+    <p>{% if recurso.eh_sala %}{{ recurso.get_composicao_display }}. {% endif %}Estes itens viram o checklist de preparo de cada locação confirmada; os marcados em “Conferir na devolução” também entram no checklist de devolução.</p></div>
   <div class="d-flex gap-2">
     <a href="{% url 'agenda:recurso_editar' recurso.pk %}" class="btn btn-light border"><i class="bi bi-pencil"></i> Dados e preços da sala</a>
     <a href="{% url 'agenda:recurso_list' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>

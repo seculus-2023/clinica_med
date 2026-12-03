@@ -33,7 +33,7 @@
       <h2 class="h6"><i class="bi bi-info-circle"></i> Dados da locação</h2>
       <dl class="row small mb-0">
         <dt class="col-5">Profissional</dt><dd class="col-7">{{ loc.medico }}{% if loc.medico.celular %}<br><span class="text-muted">{{ loc.medico.celular }}</span>{% endif %}</dd>
-        <dt class="col-5">Sala / equipamento</dt><dd class="col-7">{{ loc.recurso }}{% if loc.recurso.tipo == 'sala' %}<br><span class="text-muted">{{ loc.recurso.get_composicao_display }}</span>{% endif %}</dd>
+        <dt class="col-5">Sala / equipamento</dt><dd class="col-7">{{ loc.recurso }}{% if loc.recurso.eh_sala %}<br><span class="text-muted">{{ loc.recurso.get_composicao_display }}</span>{% endif %}</dd>
         <dt class="col-5">Período</dt><dd class="col-7">{{ loc.periodo_txt }}</dd>
         <dt class="col-5">Cobrança</dt><dd class="col-7">{{ loc.get_modalidade_display }}</dd>
         {% if loc.finalidade %}<dt class="col-5">Finalidade</dt><dd class="col-7">{{ loc.finalidade }}</dd>{% endif %}

@@ -73,7 +73,7 @@ class PacoteSessao(ClinicaModel):
 
 class Recurso(ClinicaModel):
     """Sala ou equipamento reservado junto com o atendimento (evita dois usos no mesmo horário)."""
-    TIPOS = [('sala', 'Sala / consultório'), ('equipamento', 'Equipamento')]
+    TIPOS = [('sala', 'Sala / consultório'), ('cirurgia', 'Sala de cirurgia'), ('equipamento', 'Equipamento')]
     COMPOSICAO = [('vazia', 'Sala vazia (sem mobília/equipamentos)'), ('consultorio', 'Consultório mobiliado'),
                   ('procedimento', 'Sala de procedimentos / pequenas cirurgias'), ('exame', 'Sala de exames'),
                   ('outro', 'Outra')]
@@ -120,6 +120,11 @@ class Recurso(ClinicaModel):
         ordering = ['tipo', 'nome']
         verbose_name = 'Sala / equipamento'
         verbose_name_plural = 'Salas e equipamentos'
+
+    @property
+    def eh_sala(self):
+        """Sala comum ou de cirurgia (tem composição e checklist de sala)."""
+        return self.tipo != 'equipamento'
 
     def __str__(self):
         return self.nome

@@ -17,10 +17,10 @@
   {% for r in recursos %}
   <article class="am-card" style="--cor: {{ r.cor }}">
     <a href="{% url 'areamedica:sala' r.pk %}" class="am-card-link">
-      <i class="bi {% if r.tipo == 'sala' %}bi-door-open{% else %}bi-tools{% endif %} fs-4"></i>
+      <i class="bi {% if r.tipo == 'cirurgia' %}bi-heart-pulse{% elif r.eh_sala %}bi-door-open{% else %}bi-tools{% endif %} fs-4"></i>
       <div class="am-info">
         <div class="am-paciente">{{ r.nome }}</div>
-        <div class="am-meta">{% if r.tipo == 'sala' %}{{ r.get_composicao_display }}{% else %}Equipamento{% endif %}{% if r.descricao %} · {{ r.descricao }}{% endif %}</div>
+        <div class="am-meta">{% if r.eh_sala %}{{ r.get_composicao_display }}{% else %}Equipamento{% endif %}{% if r.descricao %} · {{ r.descricao }}{% endif %}</div>
         <div class="am-tags">
           {% for cod, rot, valor in r.modalidades %}<span class="am-tag">{{ rot }}: R$ {{ valor|floatformat:2 }}</span>{% endfor %}
         </div>

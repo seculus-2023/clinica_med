@@ -474,14 +474,14 @@ def gerar_checklist(loc):
     recursos = [loc.recurso] + [e.recurso for e in loc.equipamentos.select_related('recurso')]
     comp = list(ItemComposicao.objects.filter(recurso__in=recursos).select_related('produto', 'recurso')
                 .order_by('recurso_id', 'ordem', 'id'))
-    if loc.recurso.tipo == 'sala' and not any(i.categoria == 'preparo' and i.recurso_id == loc.recurso_id
+    if loc.recurso.eh_sala and not any(i.categoria == 'preparo' and i.recurso_id == loc.recurso_id
                                                for i in comp):
         add('preparo', 'preparo', PREPARO_PADRAO)
     for i in comp:
         add('preparo', i.categoria, i.descricao, i.quantidade, i.produto)
     for e in recursos[1:]:
         add('preparo', 'equipamento', f'{e} na sala e funcionando')
-    if loc.recurso.tipo == 'sala':
+    if loc.recurso.eh_sala:
         add('devolucao', 'preparo', DEVOLUCAO_PADRAO)
     for i in comp:
         if i.conferir_devolucao and i.categoria != 'preparo':
