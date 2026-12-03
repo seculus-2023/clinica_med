@@ -51,6 +51,10 @@ body { font-size: .94rem; }
   color: #cfe3e0; text-decoration: none; font-size: .92rem; }
 .sidebar a.item i { font-size: 1.05rem; width: 1.2rem; text-align: center; opacity: .85; }
 .sidebar a.item:hover { background: rgba(255,255,255,.06); color: #fff; }
+.sidebar button.item { display: flex; align-items: center; gap: .7rem; padding: .52rem .8rem; border-radius: 10px;
+  color: #9fc4bd; font-size: .88rem; }
+.sidebar button.item i { font-size: 1.05rem; width: 1.2rem; text-align: center; opacity: .85; }
+.sidebar button.item:hover { background: rgba(255,255,255,.06); color: #fff; }
 .sidebar a.item.active { background: linear-gradient(90deg, rgba(43,196,166,.28), rgba(43,196,166,.08));
   color: #fff; box-shadow: inset 3px 0 0 var(--ma-primary-2); }
 .sidebar details.grupo > summary { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem;
@@ -88,11 +92,13 @@ body { font-size: .94rem; }
   html.menu-recolhido .sidebar:not(:hover) a.item,
   html.menu-recolhido .sidebar:not(:hover) summary,
   html.menu-recolhido .sidebar:not(:hover) .brand { white-space: nowrap; }
-  html.menu-recolhido .sidebar:not(:hover) nav > a.item { font-size: 0; }
+  html.menu-recolhido .sidebar:not(:hover) nav > a.item,
+  html.menu-recolhido .sidebar:not(:hover) nav > form > button.item { font-size: 0; white-space: nowrap; }
   html.menu-recolhido .sidebar:not(:hover) .brand span,
   html.menu-recolhido .sidebar:not(:hover) summary span,
   html.menu-recolhido .sidebar:not(:hover) summary .seta { opacity: 0; }
   html.menu-recolhido .sidebar:not(:hover) details.grupo > .itens { display: none; }
+  html.menu-recolhido .sidebar:not(:hover) .sec { visibility: hidden; }
   html.menu-recolhido .sidebar:not(:hover) details.grupo:has(a.item.active) > summary {
     background: linear-gradient(90deg, rgba(43,196,166,.28), rgba(43,196,166,.08));
     box-shadow: inset 3px 0 0 var(--ma-primary-2); }

@@ -207,3 +207,45 @@ class DocumentosTests(Base):
         r = self.client.get(reverse('consultorio:atendimento', args=[novo.pk]) + f'?repetir={rec.pk}')
         self.assertEqual(r.context['linhas'][0]['posologia'], '8/8h')
         self.assertEqual(r.context['aba'], 'receita')
+
+
+class EntradaEMenuTests(Base):
+    def test_medico_cai_no_consultorio_ao_entrar(self):
+        self.client.force_login(self.u_med)
+        r = self.client.get(reverse('contas:selecionar_clinica'))
+        self.assertRedirects(r, reverse('consultorio:fila'))
+        self.assertRedirects(self.client.get('/'), reverse('consultorio:fila'))
+
+    def test_demais_usuarios_seguem_para_o_dashboard(self):
+        for u in (self.u_adm, self.u_bloq):
+            self.client.force_login(u)
+            r = self.client.get(reverse('contas:selecionar_clinica'))
+            self.assertRedirects(r, reverse('painel:dashboard'), fetch_redirect_response=False)
+
+    def test_menu_do_medico_e_troca_para_o_completo(self):
+        self.entrar(self.u_med)
+        r = self.client.get(reverse('consultorio:fila'))
+        self.assertContains(r, 'Pacientes do dia')
+        self.assertContains(r, reverse('consultorio:historico'))
+        self.assertNotContains(r, reverse('financeiro:lancamentos'))
+        self.assertContains(r, 'Menu completo da clínica')  # o perfil dá acesso à agenda
+        self.client.post(reverse('consultorio:trocar_menu'), {'menu': 'completo'})
+        r = self.client.get(reverse('consultorio:fila'))
+        self.assertContains(r, 'Voltar ao menu do médico')
+        self.assertContains(r, reverse('agenda:calendario'))
+        self.client.post(reverse('consultorio:trocar_menu'), {'menu': 'medico'})
+        self.assertContains(self.client.get(reverse('consultorio:fila')), 'Menu completo da clínica')
+
+    def test_usuario_comum_nao_ve_menu_do_medico(self):
+        self.entrar(self.u_adm)
+        r = self.client.get(reverse('painel:dashboard'))
+        self.assertNotContains(r, 'Pacientes do dia')
+        self.assertNotContains(r, 'Voltar ao menu do médico')
+
+    def test_historico_so_do_proprio_medico(self):
+        a = self.abrir()
+        self.entrar(self.u_med2)
+        self.client.post(reverse('consultorio:iniciar', args=[self.ag2.pk]))
+        self.entrar(self.u_med)
+        r = self.client.get(reverse('consultorio:historico'), {'q': 'Maria'})
+        self.assertEqual([x.pk for x in r.context['atendimentos']], [a.pk])

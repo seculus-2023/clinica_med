@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Meus atendimentos{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-journal-medical"></i>Meus atendimentos</h1><p>Consultas registradas por você, com os documentos emitidos.</p></div>
+  <form class="d-flex gap-2 flex-wrap" method="get">
+    <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Paciente ou CPF" aria-label="Buscar paciente" style="min-width: 220px;">
+    <select name="situacao" class="form-select" style="width: auto;" onchange="this.form.submit()" aria-label="Situação">
+      <option value="">Todos</option><option value="aberto" {% if situacao == 'aberto' %}selected{% endif %}>Em andamento</option>
+      <option value="finalizado" {% if situacao == 'finalizado' %}selected{% endif %}>Assinados</option></select>
+    <button class="btn btn-light border"><i class="bi bi-search"></i></button>
+  </form>
+</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Data</th><th>Paciente</th><th>Tipo</th><th>CID</th><th class="text-center">Documentos</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for a in atendimentos %}<tr>
+    <td class="text-nowrap">{{ a.data|date:"d/m/Y H:i" }}</td>
+    <td>{{ a.paciente.nome }}</td>
+    <td>{{ a.get_tipo_display }}</td>
+    <td>{{ a.cid_principal.codigo|default:"—" }}</td>
+    <td class="text-center">{{ a.n_docs }}</td>
+    <td>{% if a.finalizado %}<span class="badge text-bg-success">Assinado</span>{% else %}<span class="badge text-bg-warning">Em andamento</span>{% endif %}</td>
+    <td class="text-end"><a href="{% url 'consultorio:atendimento' a.pk %}" class="btn btn-sm btn-light border">Abrir</a></td>
+  </tr>{% empty %}<tr><td colspan="7"><div class="vazio">Nenhum atendimento encontrado.</div></td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

@@ -12,6 +12,9 @@ def clinica(request):
         return ctx
     ctx['perm'] = mapa_permissoes(request)
     ctx['acesso_consultorio'] = medico_consultorio(request) is not None
+    # médico liberado usa o menu próprio, salvo se pediu o menu completo da clínica
+    ctx['modo_medico'] = ctx['acesso_consultorio'] and not request.session.get('menu_completo')
+    ctx['tem_outros_modulos'] = any(v != 'nenhum' for v in ctx['perm'].values())
     if request.user.is_superuser:
         ctx['minhas_clinicas'] = Clinica.objects.filter(ativa=True)
     else:

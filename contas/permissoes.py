@@ -50,6 +50,15 @@ def medico_consultorio(request):
     return med if med is not None and med.acesso_consultorio else None
 
 
+def pagina_inicial(user, clinica_id):
+    """Para onde o usuário vai ao entrar: médico liberado cai no Consultório; os demais, no Dashboard."""
+    from cadastros.models import Medico
+    if clinica_id and Medico.objects.filter(clinica_id=clinica_id, usuario=user, ativo=True,
+                                            acesso_consultorio=True).exists():
+        return 'consultorio:fila'
+    return 'painel:dashboard'
+
+
 def medico_restrito(request):
     """Retorna o Médico quando o usuário deve ver apenas a própria agenda."""
     vinculo = getattr(request, 'vinculo', None)

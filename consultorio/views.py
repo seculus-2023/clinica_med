@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from functools import wraps
 
 from django.contrib import messages
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -111,6 +112,35 @@ def chamar(request, ag_pk):
         messages.success(request, f'{ag.paciente.nome} chamado(a) no painel (senha {senha.codigo}).')
     except ErroSenha as e:
         messages.error(request, str(e))
+    return redirect('consultorio:fila')
+
+
+@somente_medico
+def historico(request):
+    """Atendimentos do médico, com busca por paciente."""
+    q = request.GET.get('q', '').strip()
+    qs = Atendimento.objects.filter(clinica=request.clinica, medico=request.medico).select_related(
+        'paciente', 'cid_principal').annotate(n_docs=Count('documentos')).order_by('-data')
+    if q:
+        qs = qs.filter(Q(paciente__nome__icontains=q) | Q(paciente__cpf__icontains=q))
+    if request.GET.get('situacao') in ('aberto', 'finalizado'):
+        qs = qs.filter(status=request.GET['situacao'])
+    return render(request, 'consultorio/historico.html', {'atendimentos': qs[:200], 'q': q,
+                                                          'situacao': request.GET.get('situacao', '')})
+
+
+@require_POST
+def trocar_menu(request):
+    """Alterna entre o menu do médico e o menu completo da clínica."""
+    if not request.user.is_authenticated:
+        return redirect('contas:login')
+    if request.POST.get('menu') == 'completo':
+        request.session['menu_completo'] = True
+        from contas.permissoes import tem_permissao
+        if tem_permissao(request, 'dashboard'):
+            return redirect('painel:dashboard')
+        return redirect('consultorio:fila')
+    request.session.pop('menu_completo', None)
     return redirect('consultorio:fila')
 
 

@@ -9,11 +9,21 @@
 <body data-logado="1">
 <div class="app">
   <aside class="sidebar" aria-label="Menu principal">
-    <a class="brand" href="{% url 'painel:dashboard' %}">
+    <a class="brand" href="{% url 'painel:inicio' %}">
       <img src="{% if request.clinica.logo %}{{ request.clinica.logo.url }}{% else %}{% static 'icons/icon-192.png' %}{% endif %}" alt="">
       <span><b>MedAccess</b><small>{{ request.clinica.nome|default:"" }}</small></span>
     </a>
     <nav>
+      {% if modo_medico %}
+      <div class="sec">Consultório</div>
+      <a class="item {% if request.path == '/consultorio/' or '/consultorio/atendimento/' in request.path %}active{% endif %}" href="{% url 'consultorio:fila' %}"><i class="bi bi-hospital"></i>Pacientes do dia</a>
+      <a class="item {% ativo '/consultorio/atendimentos' %}" href="{% url 'consultorio:historico' %}"><i class="bi bi-journal-medical"></i>Meus atendimentos</a>
+      <a class="item {% ativo '/conta/lembretes' %}" href="{% url 'contas:lembrete_list' %}"><i class="bi bi-bell"></i>Lembretes</a>
+      {% if tem_outros_modulos %}
+      <form method="post" action="{% url 'consultorio:trocar_menu' %}" class="mt-3">{% csrf_token %}<input type="hidden" name="menu" value="completo">
+        <button class="item w-100 border-0 bg-transparent text-start"><i class="bi bi-grid-3x3-gap"></i>Menu completo da clínica</button></form>
+      {% endif %}
+      {% else %}
       {% if perm|pode:'dashboard' %}
       <a class="item {% ativo '/dashboard' %}" href="{% url 'painel:dashboard' %}"><i class="bi bi-grid-1x2"></i>Dashboard</a>
       {% endif %}
@@ -174,6 +184,11 @@
           {% endif %}
         </div>
       </details>
+      {% if acesso_consultorio %}
+      <form method="post" action="{% url 'consultorio:trocar_menu' %}" class="mt-3">{% csrf_token %}<input type="hidden" name="menu" value="medico">
+        <button class="item w-100 border-0 bg-transparent text-start"><i class="bi bi-arrow-left-circle"></i>Voltar ao menu do médico</button></form>
+      {% endif %}
+      {% endif %}
     </nav>
     <script>(function () {
       var a = document.querySelector('.sidebar nav a.item.active');
@@ -186,7 +201,7 @@
   <div class="main">
     <header class="topbar">
       <button class="btn btn-light" data-menu-toggle aria-label="Abrir ou fechar o menu" title="Abrir / fechar o menu"><i class="bi bi-list fs-5"></i></button>
-      <form class="busca d-none d-md-block" action="{% url 'painel:busca' %}">
+      <form class="busca d-none d-md-block" action="{% if modo_medico %}{% url 'consultorio:historico' %}{% else %}{% url 'painel:busca' %}{% endif %}">
         <div class="input-group input-group-sm">
           <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
           <input class="form-control" name="q" placeholder="Buscar paciente, CPF, celular..." aria-label="Buscar">

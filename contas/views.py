@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 from .crud import Crud, estilizar_campos
 from .forms import ClinicaForm, ConfiguracaoClinicaForm, LembreteForm, LoginForm, PerfilForm, UsuarioClinicaForm
 from .models import Clinica, Lembrete, Perfil, Vinculo
-from .permissoes import acesso, superusuario
+from .permissoes import acesso, pagina_inicial, superusuario
 from .services import preparar_clinica
 
 Usuario = get_user_model()
@@ -32,11 +32,13 @@ def selecionar_clinica(request):
     escolha = request.GET.get('id') or request.POST.get('id')
     if escolha and clinicas.filter(pk=escolha).exists():
         request.session['clinica_id'] = int(escolha)
+        request.session.pop('menu_completo', None)
         prox = request.GET.get('next', '')
-        return redirect(prox if prox.startswith('/') else 'painel:dashboard')
+        return redirect(prox if prox.startswith('/') else pagina_inicial(request.user, int(escolha)))
     if clinicas.count() == 1 and not request.GET.get('trocar'):
         request.session['clinica_id'] = clinicas.first().pk
-        return redirect('painel:dashboard')
+        request.session.pop('menu_completo', None)
+        return redirect(pagina_inicial(request.user, clinicas.first().pk))
     return render(request, 'contas/selecionar_clinica.html', {'clinicas': clinicas})
 
 

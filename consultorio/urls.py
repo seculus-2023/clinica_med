@@ -6,6 +6,8 @@ app_name = 'consultorio'
 
 urlpatterns = [
     path('', views.fila, name='fila'),
+    path('atendimentos/', views.historico, name='historico'),
+    path('menu/', views.trocar_menu, name='trocar_menu'),
     path('agendamento/<int:ag_pk>/atender/', views.iniciar, name='iniciar'),
     path('agendamento/<int:ag_pk>/chamar/', views.chamar, name='chamar'),
     path('avulso/', views.avulso, name='avulso'),

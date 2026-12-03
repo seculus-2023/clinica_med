@@ -17,7 +17,8 @@ from financeiro.models import Lancamento
 def inicio(request):
     if not request.user.is_authenticated:
         return redirect('contas:login')
-    return redirect('painel:dashboard')
+    from contas.permissoes import pagina_inicial
+    return redirect(pagina_inicial(request.user, request.session.get('clinica_id')))
 
 
 def erro_403(request, exception=None):
