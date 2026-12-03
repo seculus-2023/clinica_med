@@ -64,10 +64,26 @@ def fila(request):
         'satisfacao': base.aggregate(m=Avg('satisfacao'))['m'],
         'mes': base.filter(concluido_em__date__gte=hoje.replace(day=1)).count(),
     }
+    aniversariantes = _aniversariantes_mes(request.clinica, hoje)
+    kpis['aniversariantes'] = len(aniversariantes)
     return render(request, 'callcenter/fila.html', {
         'contatos': qs[:200], 'aba': aba, 'k': kpis, 'motivos': ContatoPaciente.MOTIVOS,
         'motivo_sel': request.GET.get('motivo', ''), 'pode_editar': tem_permissao(request, 'callcenter', 'editar'),
-        'por_motivo': abertos.values('motivo').annotate(n=Count('id'))})
+        'por_motivo': abertos.values('motivo').annotate(n=Count('id')), 'aniversariantes': aniversariantes,
+        'hoje': hoje})
+
+
+def _aniversariantes_mes(clinica, hoje):
+    from cadastros.models import Paciente
+    from notificacoes.services import montar_texto
+    lista = []
+    for p in Paciente.objects.filter(clinica=clinica, ativo=True, data_nascimento__month=hoje.month):
+        p.dia_aniv = p.data_nascimento.day
+        p.idade_fara = hoje.year - p.data_nascimento.year
+        p.msg_aniv = montar_texto(clinica.msg_aniversario, clinica, p)
+        lista.append(p)
+    lista.sort(key=lambda p: (p.dia_aniv, p.nome))
+    return lista
 
 
 @acesso('callcenter')

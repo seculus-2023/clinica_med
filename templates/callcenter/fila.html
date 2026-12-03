@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load clinica_tags %}
 {% block titulo %}Call center{% endblock %}
 {% block conteudo %}
 <div class="page-head">
@@ -10,7 +11,8 @@
   <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-red"><i class="bi bi-alarm"></i></div><div><div class="v">{{ k.atrasados }}</div><div class="l">Atrasados</div></div></div></div>
   <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-blue"><i class="bi bi-calendar-week"></i></div><div><div class="v">{{ k.futuros }}</div><div class="l">Próximos dias</div></div></div></div>
   <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-green"><i class="bi bi-check2-circle"></i></div><div><div class="v">{{ k.mes }}</div><div class="l">Concluídos no mês</div></div></div></div>
-  <div class="col-12 col-lg"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-star"></i></div><div><div class="v">{% if k.satisfacao %}{{ k.satisfacao|floatformat:1 }}{% else %}-{% endif %}</div><div class="l">Satisfação média (1–5)</div></div></div></div>
+  <div class="col-6 col-lg"><a href="#aniversariantes" class="text-reset text-decoration-none"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-gift"></i></div><div><div class="v">{{ k.aniversariantes }}</div><div class="l">Aniversariantes do mês</div></div></div></a></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-star"></i></div><div><div class="v">{% if k.satisfacao %}{{ k.satisfacao|floatformat:1 }}{% else %}-{% endif %}</div><div class="l">Satisfação média (1–5)</div></div></div></div>
 </div>
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
   <ul class="nav nav-pills">
@@ -31,4 +33,14 @@
       <td>{{ c.medico|default:"-" }}</td><td>{{ c.get_status_display }}{% if c.satisfacao %} · ★{{ c.satisfacao }}{% endif %}</td><td>{{ c.tentativas }}</td>
       <td class="text-end"><a href="{% url 'callcenter:atender' c.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-telephone"></i> Atender</a></td></tr>
   {% empty %}<tr><td colspan="7"><div class="vazio"><i class="bi bi-emoji-smile"></i>Nenhum contato nesta lista.</div></td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card mt-3" id="aniversariantes">
+  <div class="card-header fw-semibold"><i class="bi bi-gift"></i> Aniversariantes de {{ hoje|date:"F" }} ({{ aniversariantes|length }})</div>
+  <div class="table-responsive"><table class="table table-hover mb-0">
+    <thead><tr><th>Dia</th><th>Paciente</th><th>Idade</th><th>Celular</th><th></th></tr></thead>
+    <tbody>{% for p in aniversariantes %}
+      <tr {% if p.dia_aniv == hoje.day %}class="table-success"{% endif %}><td>{{ p.dia_aniv|stringformat:"02d" }}/{{ hoje|date:"m" }}{% if p.dia_aniv == hoje.day %} <span class="badge bg-success">Hoje</span>{% endif %}</td>
+        <td class="fw-semibold"><a href="{% url 'cadastros:paciente_ficha' p.pk %}">{{ p.nome }}</a></td>
+        <td>{{ p.idade_fara }} anos</td><td>{{ p.celular|default:"-" }}</td>
+        <td class="text-end">{% if p.celular %}<a href="https://wa.me/{{ p.celular|whatsapp_numero }}?text={{ p.msg_aniv|urlencode }}" target="_blank" rel="noopener" class="btn btn-sm btn-success"><i class="bi bi-whatsapp"></i> Parabenizar</a>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5"><div class="vazio"><i class="bi bi-gift"></i>Nenhum aniversariante neste mês.</div></td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}
