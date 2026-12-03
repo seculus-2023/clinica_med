@@ -1,0 +1,32 @@
+{% with st=d.status %}
+<div class="dropdown d-inline-block">
+  <button type="button" class="dose dose-{% if d.atrasada %}atrasada{% else %}{{ st }}{% endif %}{% if d.extra %} dose-sn{% endif %}" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+    title="{{ d.get_status_display }}{% if d.usuario %} por {{ d.usuario }} às {{ d.realizado_em|date:'H:i' }}{% endif %}{% if d.observacao %} — {{ d.observacao }}{% endif %}">
+    {% if mostrar_dia %}{{ d.horario|date:"d/m" }} {% endif %}{{ d.horario|date:"H:i" }}
+    {% if st == 'administrado' %}<i class="bi bi-check-lg"></i>{% elif st == 'nao_administrado' %}<i class="bi bi-x-lg"></i>{% elif st == 'suspenso' %}<i class="bi bi-slash-circle"></i>{% elif d.atrasada %}<i class="bi bi-alarm"></i>{% endif %}
+  </button>
+  <div class="dropdown-menu p-3 shadow" style="min-width: 290px;">
+    <div class="small fw-semibold mb-1">{{ d.item.nome }} · {{ d.horario|date:"d/m H:i" }}</div>
+    {% if st == 'pendente' %}
+      {% if pode_editar and d.horario <= limite_checar %}
+      <form method="post" action="{% url 'internacao:dose_checar' d.pk %}">{% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+        <div class="row g-2 mb-2"><div class="col-5"><label class="form-label small mb-0">Hora</label><input type="time" name="hora" class="form-control form-control-sm" value="{% now 'H:i' %}"></div>
+          <div class="col-7"><label class="form-label small mb-0">Observação</label><input name="observacao" class="form-control form-control-sm" maxlength="250"></div></div>
+        <button name="acao" value="administrado" class="btn btn-sm btn-success w-100 mb-2"><i class="bi bi-check-lg"></i> Administrado / realizado</button>
+        <div class="input-group input-group-sm"><select name="motivo" class="form-select" aria-label="Motivo"><option value="">Motivo...</option>{% for v, n in motivos %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select>
+          <button name="acao" value="nao_administrado" class="btn btn-outline-danger">Não administrado</button></div>
+      </form>
+      {% elif pode_editar %}<div class="small text-muted">Checagem liberada 1 hora antes do horário.</div>
+      {% else %}<div class="small text-muted">Pendente.</div>{% endif %}
+    {% else %}
+      <div class="small">{{ d.get_status_display }}{% if d.motivo %} — {{ d.get_motivo_display }}{% endif %}</div>
+      {% if d.usuario %}<div class="small text-muted">{{ d.usuario }} · {{ d.realizado_em|date:"d/m H:i" }}</div>{% endif %}
+      {% if d.observacao %}<div class="small text-muted">{{ d.observacao }}</div>{% endif %}
+      {% if d.usuario_id == request.user.pk and st != 'suspenso' %}
+      <form method="post" action="{% url 'internacao:dose_checar' d.pk %}" class="mt-2">{% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+        <button name="acao" value="desfazer" class="btn btn-sm btn-light border w-100" onclick="return confirm('Desfazer esta checagem?')">Desfazer (até 1h)</button></form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endwith %}

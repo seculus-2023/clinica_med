@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-br"><head><meta charset="utf-8"><title>Prescrição - {{ i.paciente.nome }}</title>
+<style>
+body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 24px; }
+h1 { font-size: 16px; margin: 0; } table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+td, th { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; } th { background: #eee; }
+.cab { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 6px; }
+.info { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; }
+.alerta { border: 2px solid #b00; padding: 4px 8px; margin-top: 8px; font-weight: bold; }
+.susp { text-decoration: line-through; color: #777; } .apraz { font-size: 11px; }
+.ass { margin-top: 50px; width: 320px; border-top: 1px solid #111; text-align: center; padding-top: 4px; }
+@media print { body { margin: 10mm; } }
+</style></head>
+<body onload="window.print()">
+<div class="cab"><div><h1>{{ i.clinica.nome }}</h1>{% if i.clinica.cnes %}CNES {{ i.clinica.cnes }}{% endif %}</div>
+  <div style="text-align:right"><b>PRESCRIÇÃO MÉDICA</b><br>Internação nº {{ i.numero }}</div></div>
+<div class="info">
+  <div><b>Paciente:</b> {{ i.paciente.nome }}{% if i.paciente.idade is not None %}, {{ i.paciente.idade }} anos{% endif %}</div>
+  <div><b>Leito:</b> {{ i.leito }}</div>
+  <div><b>Validade:</b> {{ p.inicio|date:"d/m/Y H:i" }} a {{ p.fim|date:"d/m/Y H:i" }}{% if p.status != 'ativa' %} ({{ p.get_status_display|lower }}){% endif %}</div>
+  <div><b>Admissão:</b> {{ i.data_admissao|date:"d/m/Y" }} · {{ i.dias }}º dia</div>
+</div>
+{% if i.paciente.alergias %}<div class="alerta">ALERGIAS: {{ i.paciente.alergias }}</div>{% endif %}
+<table>
+  <tr><th style="width:4%">#</th><th style="width:40%">Item</th><th style="width:28%">Dose / via / frequência</th><th>Aprazamento</th></tr>
+  {% for it in itens %}<tr class="{% if it.suspenso %}susp{% endif %}">
+    <td>{{ forloop.counter }}</td>
+    <td><b>{{ it.nome }}</b>{% if it.tipo != 'medicamento' %} <i>({{ it.get_tipo_display|lower }})</i>{% endif %}{% if it.observacao %}<br>{{ it.observacao }}{% endif %}{% if it.suspenso %}<br>SUSPENSO {{ it.suspenso_em|date:"d/m H:i" }}: {{ it.motivo_suspensao }}{% endif %}</td>
+    <td>{{ it.resumo }}</td>
+    <td class="apraz">{% if it.frequencia == 'sn' %}Se necessário{% elif it.frequencia == 'continuo' %}Contínuo{% else %}{% for d in it.doses.all %}{{ d.horario|date:"H:i" }}{% if not forloop.last %} · {% endif %}{% endfor %}{% endif %}</td>
+  </tr>{% endfor %}
+</table>
+{% if p.observacoes %}<p style="white-space: pre-line"><b>Orientações:</b> {{ p.observacoes }}</p>{% endif %}
+<div class="ass">{{ p.medico }}{% if p.medico.registro_completo %}<br>{{ p.medico.registro_completo }}{% endif %}</div>
+<p style="margin-top:14px;font-size:10px;color:#555">Emitida em {{ p.criado_em|date:"d/m/Y H:i" }} por {{ p.usuario|default:"-" }} · impressa em {% now "d/m/Y H:i" %}.</p>
+</body></html>

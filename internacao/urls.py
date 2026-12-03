@@ -18,3 +18,12 @@ urlpatterns = [
 ]
 urlpatterns += views.UnidadeCrud.urls('unidades')
 urlpatterns += views.LeitoCrud.urls('leitos')
+urlpatterns += [
+    path('<int:pk>/prescrever/', views.prescrever, name='prescrever'),
+    path('<int:pk>/checagem/', views.checagem, name='checagem'),
+    path('medicacao/', views.painel_medicacao, name='medicacao'),
+    path('dose/<int:pk>/checar/', views.dose_checar, name='dose_checar'),
+    path('item/<int:pk>/sn/', views.item_sn, name='item_sn'),
+    path('item/<int:pk>/suspender/', views.item_suspender, name='item_suspender'),
+    path('prescricao/<int:pk>/imprimir/', views.prescricao_imprimir, name='prescricao_imprimir'),
+]

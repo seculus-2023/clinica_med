@@ -363,7 +363,7 @@ def api_medicamentos(request):
         qs = qs.filter(Q(nome__icontains=t) | Q(principio_ativo__icontains=t) | Q(apresentacao__icontains=t) |
                        Q(ean=t))
     return JsonResponse([{
-        'id': m.pk, 'texto': str(m), 'valor': str(m), 'posologia': m.posologia_padrao,
+        'id': m.pk, 'texto': str(m), 'valor': str(m), 'posologia': m.posologia_padrao, 'via': m.via,
         'extra': ' · '.join(x for x in [m.principio_ativo[:60], m.laboratorio[:40],
                                         f'PMC {moeda(m.preco_maximo_consumidor)}' if m.preco_maximo_consumidor else '',
                                         'CONTROLADO' if m.controlado else ''] if x)}

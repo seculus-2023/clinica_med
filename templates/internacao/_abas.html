@@ -1,5 +1,6 @@
 <ul class="nav nav-pills mb-3 flex-wrap">
   <li class="nav-item"><a class="nav-link {% if aba_i == 'mapa' %}active{% endif %}" href="{% url 'internacao:mapa' %}"><i class="bi bi-grid-3x3-gap"></i> Mapa de leitos</a></li>
+  <li class="nav-item"><a class="nav-link {% if aba_i == 'medicacao' %}active{% endif %}" href="{% url 'internacao:medicacao' %}"><i class="bi bi-capsule-pill"></i> Checagem de medicação</a></li>
   <li class="nav-item"><a class="nav-link {% if aba_i == 'internados' %}active{% endif %}" href="{% url 'internacao:internados' %}"><i class="bi bi-people"></i> Censo / internações</a></li>
   <li class="nav-item"><a class="nav-link {% if aba_i == 'indicadores' %}active{% endif %}" href="{% url 'internacao:indicadores' %}"><i class="bi bi-graph-up"></i> Indicadores</a></li>
 </ul>

@@ -1,4 +1,6 @@
 """Internação hospitalar: unidades, leitos, admissão, transferência e alta (com o histórico de ocupação)."""
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -169,3 +171,129 @@ class Movimentacao(models.Model):
 
     def __str__(self):
         return f'{self.get_tipo_display()} - {self.internacao}'
+
+
+# ====================================================================== prescrição e checagem
+class Prescricao(ClinicaModel):
+    """Prescrição médica da internação, com validade (normalmente 24h). Uma nova substitui a vigente."""
+    STATUS = [('ativa', 'Ativa'), ('substituida', 'Substituída'), ('encerrada', 'Encerrada')]
+    internacao = models.ForeignKey(Internacao, on_delete=models.CASCADE, related_name='prescricoes')
+    medico = models.ForeignKey(Medico, on_delete=models.PROTECT, related_name='prescricoes_internacao',
+                               verbose_name='Prescritor')
+    inicio = models.DateTimeField('Início da validade', default=timezone.now)
+    fim = models.DateTimeField('Fim da validade')
+    status = models.CharField(max_length=12, choices=STATUS, default='ativa')
+    encerrada_em = models.DateTimeField(null=True, blank=True)
+    observacoes = models.TextField('Orientações gerais', blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+
+    class Meta:
+        ordering = ['-inicio', '-id']
+        verbose_name = 'Prescrição de internação'
+        verbose_name_plural = 'Prescrições de internação'
+
+    def __str__(self):
+        return f'Prescrição de {timezone.localtime(self.inicio):%d/%m/%Y %H:%M} - {self.internacao.paciente}'
+
+    @property
+    def vigente(self):
+        return self.status == 'ativa' and self.inicio <= timezone.now() < self.fim
+
+    @property
+    def vencida(self):
+        return self.status == 'ativa' and timezone.now() >= self.fim
+
+
+class ItemPrescrito(models.Model):
+    TIPOS = [('medicamento', 'Medicamento'), ('solucao', 'Solução / hidratação'), ('dieta', 'Dieta'),
+             ('cuidado', 'Cuidado de enfermagem'), ('outro', 'Outro')]
+    VIAS = [('', '-'), ('VO', 'Oral (VO)'), ('EV', 'Endovenosa (EV)'), ('IM', 'Intramuscular (IM)'),
+            ('SC', 'Subcutânea (SC)'), ('SL', 'Sublingual (SL)'), ('INAL', 'Inalatória'), ('NEB', 'Nebulização'),
+            ('TOP', 'Tópica'), ('RET', 'Retal'), ('SNE', 'Sonda (SNE/SNG/GTT)'), ('OFT', 'Oftálmica'),
+            ('OTO', 'Otológica'), ('NAS', 'Nasal'), ('TD', 'Transdérmica'), ('OUT', 'Outra')]
+    FREQUENCIAS = [('h1', '1/1h'), ('h2', '2/2h'), ('h3', '3/3h'), ('h4', '4/4h'), ('h6', '6/6h'), ('h8', '8/8h'),
+                   ('h12', '12/12h'), ('h24', '1x ao dia (24/24h)'), ('horarios', 'Horários definidos'),
+                   ('unica', 'Dose única / agora'), ('sn', 'Se necessário (SN)'), ('continuo', 'Contínuo / a critério')]
+
+    prescricao = models.ForeignKey(Prescricao, on_delete=models.CASCADE, related_name='itens')
+    ordem = models.PositiveIntegerField(default=0)
+    tipo = models.CharField(max_length=12, choices=TIPOS, default='medicamento')
+    medicamento = models.ForeignKey('cadastros.Medicamento', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    descricao = models.CharField('Item (texto livre)', max_length=200, blank=True)
+    dose = models.CharField(max_length=80, blank=True, help_text='Ex.: 1 g, 500 mg, 10 mL, 1 ampola')
+    via = models.CharField(max_length=5, choices=VIAS, blank=True)
+    frequencia = models.CharField('Frequência', max_length=10, choices=FREQUENCIAS, default='h8')
+    primeiro_horario = models.TimeField('1º horário', null=True, blank=True)
+    horarios = models.CharField('Horários', max_length=120, blank=True, help_text='Ex.: 08:00, 14:00, 20:00')
+    observacao = models.CharField('Observação', max_length=250, blank=True,
+                                  help_text='Diluição, velocidade de infusão, condição para o SN...')
+    suspenso_em = models.DateTimeField(null=True, blank=True)
+    suspenso_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    motivo_suspensao = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['ordem', 'id']
+        verbose_name = 'Item da prescrição'
+
+    def __str__(self):
+        return self.nome
+
+    @property
+    def nome(self):
+        return self.descricao or (str(self.medicamento) if self.medicamento else '')
+
+    @property
+    def suspenso(self):
+        return self.suspenso_em is not None
+
+    @property
+    def intervalo_horas(self):
+        return int(self.frequencia[1:]) if self.frequencia.startswith('h') else None
+
+    @property
+    def checavel(self):
+        """Gera horários a checar (SN é checado quando administrado; contínuo não tem horário)."""
+        return self.frequencia not in ('sn', 'continuo')
+
+    @property
+    def resumo(self):
+        partes = [self.dose, self.get_via_display() if self.via else '', self.get_frequencia_display()]
+        if self.frequencia == 'horarios' and self.horarios:
+            partes[-1] = self.horarios
+        return ' · '.join(p for p in partes if p)
+
+
+class Dose(ClinicaModel):
+    """Horário aprazado de um item (ou dose SN registrada) e a checagem da enfermagem."""
+    STATUS = [('pendente', 'Pendente'), ('administrado', 'Administrado / realizado'),
+              ('nao_administrado', 'Não administrado'), ('suspenso', 'Suspenso')]
+    MOTIVOS = [('recusa', 'Recusa do paciente'), ('jejum', 'Paciente em jejum'),
+               ('ausente', 'Paciente fora do leito (exame/cirurgia)'), ('falta', 'Medicamento em falta'),
+               ('condicao', 'Condição clínica (ex.: PA baixa, vômito)'), ('ordem_medica', 'Ordem médica verbal'),
+               ('outro', 'Outro')]
+    ATRASO_MIN = 30  # tolerância antes de marcar como atrasada
+
+    item = models.ForeignKey(ItemPrescrito, on_delete=models.CASCADE, related_name='doses')
+    internacao = models.ForeignKey(Internacao, on_delete=models.CASCADE, related_name='doses')
+    horario = models.DateTimeField('Horário aprazado')
+    status = models.CharField(max_length=16, choices=STATUS, default='pendente')
+    realizado_em = models.DateTimeField(null=True, blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    motivo = models.CharField(max_length=15, choices=MOTIVOS, blank=True)
+    observacao = models.CharField('Observação', max_length=250, blank=True)
+    extra = models.BooleanField('Dose SN', default=False)
+
+    class Meta:
+        ordering = ['horario', 'id']
+        indexes = [models.Index(fields=['clinica', 'status', 'horario'])]
+
+    def __str__(self):
+        return f'{self.item} às {timezone.localtime(self.horario):%d/%m %H:%M}'
+
+    @property
+    def atrasada(self):
+        return self.status == 'pendente' and self.horario < timezone.now() - timedelta(minutes=self.ATRASO_MIN)

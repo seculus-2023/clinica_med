@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.contrib import messages
 from django.db.models import Q
@@ -120,6 +120,10 @@ def detalhe(request, pk):
         'anteriores': anteriores, 'pode_editar': _pode_editar(request),
         'pode_prontuario': tem_permissao(request, 'prontuario'),
         'transf_form': TransferenciaForm(clinica=request.clinica, atual=i.leito),
+        'prescricao': i.prescricoes.filter(status='ativa').prefetch_related('itens__medicamento').first(),
+        'pendentes': i.doses.filter(status='pendente', horario__lt=timezone.now() - timedelta(minutes=30)).count()
+        if i.ativa else 0,
+        'prescritor': _prescritor(request),
         'alta_form': AltaForm(initial={'cid_saida': i.cid_id})})
 
 
@@ -249,3 +253,225 @@ class LeitoCrud(Crud):
     def base_queryset(cls, request):
         return super().base_queryset(request).select_related('unidade')
 
+
+
+# ====================================================================== prescrição e checagem
+def _prescritor(request):
+    """Médico vinculado ao usuário, com permissão de editar a internação (quem pode prescrever)."""
+    from contas.permissoes import medico_do_usuario
+    return medico_do_usuario(request) if _pode_editar(request) else None
+
+
+def _hora(txt, base=None):
+    """'HH:MM' (hoje) ou 'AAAA-MM-DDTHH:MM' -> datetime com fuso; vazio -> None."""
+    txt = (txt or '').strip()
+    if not txt:
+        return None
+    try:
+        if 'T' in txt or '-' in txt:
+            dt = datetime.strptime(txt.replace('T', ' ')[:16], '%Y-%m-%d %H:%M')
+        else:
+            h = datetime.strptime(txt, '%H:%M').time()
+            dt = datetime.combine(base or timezone.localdate(), h)
+    except ValueError:
+        raise ErroInternacao(f'Data/hora inválida: {txt}')
+    return timezone.make_aware(dt)
+
+
+def _linhas_post(request):
+    """Linhas do formulário -> (itens para o serviço, linhas para redesenhar o formulário, erro)."""
+    from cadastros.models import Medicamento
+    P = request.POST
+    campos = ('tipo', 'med_id', 'med_txt', 'dose', 'via', 'frequencia', 'primeiro_horario', 'horarios', 'observacao')
+    listas = {c: P.getlist(c) for c in campos}
+    linhas, itens, erro = [], [], ''
+    for n in range(len(listas['med_txt'])):
+        v = {c: (listas[c][n] if n < len(listas[c]) else '').strip() for c in campos}
+        linhas.append({**v, 'texto': v['med_txt']})
+        med = None
+        if v['med_id'].isdigit():
+            med = Medicamento.objects.filter(clinica=request.clinica, pk=v['med_id']).first()
+        ph = None
+        if v['primeiro_horario']:
+            try:
+                ph = datetime.strptime(v['primeiro_horario'], '%H:%M').time()
+            except ValueError:
+                erro = erro or f'1º horário inválido: {v["primeiro_horario"]}'
+        itens.append({'tipo': v['tipo'], 'medicamento': med, 'descricao': '' if med else v['med_txt'],
+                      'dose': v['dose'], 'via': v['via'], 'frequencia': v['frequencia'], 'primeiro_horario': ph,
+                      'horarios': v['horarios'], 'observacao': v['observacao']})
+    return itens, linhas, erro
+
+
+@acesso('internacao', 'editar')
+def prescrever(request, pk):
+    from . import prescricao as rx
+    from .models import ItemPrescrito
+    i = _internacao(request, pk)
+    medico = _prescritor(request)
+    if medico is None:
+        messages.error(request, 'Só médicos (usuário vinculado ao cadastro do médico) podem prescrever.')
+        return redirect('internacao:detalhe', i.pk)
+    if not i.ativa:
+        messages.error(request, 'A internação está encerrada.')
+        return redirect('internacao:detalhe', i.pk)
+    atual = rx.vigente(i)
+    ctx = {'i': i, 'atual': atual, 'medico': medico, 'tipos': ItemPrescrito.TIPOS, 'vias': ItemPrescrito.VIAS,
+           'frequencias': ItemPrescrito.FREQUENCIAS}
+    if request.method == 'POST':
+        P = request.POST
+        itens, linhas, erro = _linhas_post(request)
+        try:
+            if erro:
+                raise ErroInternacao(erro)
+            horas = int(P.get('horas') or 24)
+            p = rx.prescrever(i, medico, request.user, itens, P.get('observacoes', ''), _hora(P.get('inicio')), horas)
+        except (ErroInternacao, ValueError) as e:
+            messages.error(request, str(e) if isinstance(e, ErroInternacao) else 'Validade inválida.')
+            ctx.update({'linhas': linhas or [{}], 'post': P, 'observacoes_iniciais': P.get('observacoes', '')})
+            return render(request, 'internacao/prescrever.html', ctx)
+        alergias, interacoes = rx.avisos_seguranca(i.paciente, p.itens.select_related('medicamento'))
+        for m in alergias:
+            messages.error(request, m)
+        for m in interacoes:
+            messages.warning(request, m)
+        messages.success(request, f'Prescrição emitida: {p.itens.count()} item(ns), válida até '
+                                  f'{timezone.localtime(p.fim):%d/%m %H:%M}.')
+        return redirect('internacao:checagem', i.pk)
+    linhas = [] if request.GET.get('vazia') else rx.itens_para_renovar(atual)
+    ctx.update({'linhas': linhas or [{}], 'renovando': bool(linhas),
+                'observacoes_iniciais': atual.observacoes if atual and linhas else ''})
+    return render(request, 'internacao/prescrever.html', ctx)
+
+
+def _dia(request):
+    return parse_date(request.GET.get('dia', '') or '') or timezone.localdate()
+
+
+@acesso('internacao')
+def checagem(request, pk):
+    """Folha de checagem (aprazamento) do paciente no dia."""
+    from .models import Dose, ItemPrescrito
+    i = _internacao(request, pk)
+    dia = _dia(request)
+    ini = timezone.make_aware(datetime.combine(dia, datetime.min.time()))
+    fim = ini + timedelta(days=1)
+    doses = (Dose.objects.filter(internacao=i, horario__gte=ini, horario__lt=fim)
+             .select_related('usuario', 'item__medicamento').order_by('horario'))
+    por_item = {}
+    for d in doses:
+        por_item.setdefault(d.item_id, []).append(d)
+    # itens com horários no dia + itens SN/contínuos de prescrições que valeram no dia
+    itens = (ItemPrescrito.objects.filter(prescricao__internacao=i)
+             .filter(Q(pk__in=por_item.keys()) |
+                     (Q(frequencia__in=('sn', 'continuo'), prescricao__inicio__lt=fim, prescricao__fim__gt=ini) &
+                      ~Q(prescricao__encerrada_em__lte=ini)))
+             .select_related('prescricao__medico', 'medicamento', 'suspenso_por')
+             .order_by('prescricao__inicio', 'ordem', 'id'))
+    linhas = [{'item': it, 'doses': por_item.get(it.pk, [])} for it in itens]
+    agora = timezone.now()
+    from . import prescricao as rx
+    return render(request, 'internacao/checagem.html', {
+        'i': i, 'dia': dia, 'linhas': linhas, 'anterior': dia - timedelta(days=1), 'seguinte': dia + timedelta(days=1),
+        'hoje': timezone.localdate(), 'atual': rx.vigente(i), 'pode_editar': _pode_editar(request),
+        'prescritor': _prescritor(request), 'motivos': Dose.MOTIVOS, 'agora': agora,
+        'limite_checar': agora + rx.JANELA_ANTECIPACAO})
+
+
+@acesso('internacao')
+def painel_medicacao(request):
+    """Horários pendentes do hospital: atrasados e das próximas horas, por leito."""
+    from .models import Dose
+    horas = request.GET.get('horas', '2')
+    horas = int(horas) if horas.isdigit() and 1 <= int(horas) <= 24 else 2
+    unidade = request.GET.get('unidade', '')
+    agora = timezone.now()
+    qs = (Dose.objects.filter(clinica=request.clinica, status='pendente', internacao__status='ativa',
+                              horario__lte=agora + timedelta(hours=horas),
+                              horario__gte=agora - timedelta(hours=24))
+          .select_related('item__medicamento', 'internacao__paciente', 'internacao__leito__unidade')
+          .order_by('internacao__leito__unidade__ordem', 'internacao__leito__unidade__nome',
+                    'internacao__leito__codigo', 'horario'))
+    if unidade.isdigit():
+        qs = qs.filter(internacao__leito__unidade_id=unidade)
+    grupos = {}
+    for d in qs:
+        grupos.setdefault(d.internacao_id, {'i': d.internacao, 'doses': []})['doses'].append(d)
+    from . import prescricao as rx
+    return render(request, 'internacao/painel_medicacao.html', {
+        'grupos': list(grupos.values()), 'horas': horas, 'unidade': unidade, 'total': qs.count(),
+        'atrasadas': sum(1 for g in grupos.values() for d in g['doses'] if d.atrasada),
+        'unidades': Unidade.objects.filter(clinica=request.clinica, ativo=True),
+        'pode_editar': _pode_editar(request), 'motivos': Dose.MOTIVOS,
+        'limite_checar': agora + rx.JANELA_ANTECIPACAO})
+
+
+def _voltar(request, padrao):
+    v = request.POST.get('voltar', '')
+    return v if v.startswith('/') and not v.startswith('//') else padrao
+
+
+@require_POST
+@acesso('internacao', 'editar')
+def dose_checar(request, pk):
+    from . import prescricao as rx
+    from .models import Dose
+    d = get_object_or_404(Dose.objects.select_related('item'), clinica=request.clinica, pk=pk)
+    acao = request.POST.get('acao')
+    try:
+        if acao == 'desfazer':
+            rx.desfazer(d, request.user)
+            messages.success(request, f'Checagem desfeita: {d.item.nome}.')
+        else:
+            quando = _hora(request.POST.get('hora'), timezone.localdate())
+            if quando and quando > timezone.now() + timedelta(minutes=5):
+                quando -= timedelta(days=1)  # hora digitada após a meia-noite referente a ontem
+            rx.checar(d, request.user, acao, request.POST.get('motivo', ''), request.POST.get('observacao', ''),
+                      quando)
+            messages.success(request, f'{d.item.nome} {timezone.localtime(d.horario):%H:%M}: '
+                                      f'{"administrado" if acao == "administrado" else "não administrado"}.')
+    except ErroInternacao as e:
+        messages.error(request, str(e))
+    return redirect(_voltar(request, reverse('internacao:checagem', args=[d.internacao_id])))
+
+
+@require_POST
+@acesso('internacao', 'editar')
+def item_sn(request, pk):
+    from . import prescricao as rx
+    from .models import ItemPrescrito
+    it = get_object_or_404(ItemPrescrito.objects.select_related('prescricao__internacao'),
+                           prescricao__clinica=request.clinica, pk=pk)
+    try:
+        rx.registrar_sn(it, request.user, request.POST.get('observacao', ''))
+        messages.success(request, f'Dose SN registrada: {it.nome}.')
+    except ErroInternacao as e:
+        messages.error(request, str(e))
+    return redirect(_voltar(request, reverse('internacao:checagem', args=[it.prescricao.internacao_id])))
+
+
+@require_POST
+@acesso('internacao', 'editar')
+def item_suspender(request, pk):
+    from . import prescricao as rx
+    from .models import ItemPrescrito
+    it = get_object_or_404(ItemPrescrito.objects.select_related('prescricao'), prescricao__clinica=request.clinica,
+                           pk=pk)
+    if _prescritor(request) is None:
+        messages.error(request, 'Só médicos podem suspender itens da prescrição.')
+    else:
+        try:
+            rx.suspender_item(it, request.user, request.POST.get('motivo', ''))
+            messages.success(request, f'Item suspenso: {it.nome}.')
+        except ErroInternacao as e:
+            messages.error(request, str(e))
+    return redirect(_voltar(request, reverse('internacao:checagem', args=[it.prescricao.internacao_id])))
+
+
+@acesso('internacao')
+def prescricao_imprimir(request, pk):
+    from .models import Prescricao
+    p = get_object_or_404(Prescricao.objects.select_related('internacao__paciente', 'internacao__leito__unidade',
+                                                            'medico'), clinica=request.clinica, pk=pk)
+    itens = p.itens.select_related('medicamento').prefetch_related('doses')
+    return render(request, 'internacao/prescricao_imprimir.html', {'p': p, 'i': p.internacao, 'itens': itens})

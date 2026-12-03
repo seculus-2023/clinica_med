@@ -48,7 +48,7 @@
       {% if lt.atual %}
         <a href="{% url 'internacao:detalhe' lt.atual.pk %}" class="pac text-decoration-none">{{ lt.atual.paciente.nome }}</a>
         <div class="small text-muted">{% if lt.atual.paciente.idade is not None %}{{ lt.atual.paciente.idade }} anos · {% endif %}{{ lt.atual.dias }}º dia · {{ lt.atual.medico.nome }}</div>
-        <div class="small">{% if lt.atual.paciente.alergias %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> alergias</span> {% endif %}{% if lt.atual.alerta_autorizacao %}<span class="badge text-bg-warning">diárias autorizadas</span> {% endif %}{% if lt.atual.alerta_previsao %}<span class="badge text-bg-secondary">previsão de alta vencida</span>{% endif %}</div>
+        <div class="small">{% if lt.atual.paciente.alergias %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> alergias</span> {% endif %}{% if lt.atual.alerta_autorizacao %}<span class="badge text-bg-warning">diárias autorizadas</span> {% endif %}{% if lt.atual.alerta_previsao %}<span class="badge text-bg-secondary">previsão de alta vencida</span>{% endif %}{% if lt.atual.atrasos %} <a href="{% url 'internacao:checagem' lt.atual.pk %}" class="badge text-bg-danger text-decoration-none"><i class="bi bi-alarm"></i> {{ lt.atual.atrasos }} medicação atrasada</a>{% endif %}</div>
       {% elif lt.status == 'reservado' %}
         <div class="small">Reservado para <b>{{ lt.reservado_para|default:"-" }}</b></div>
       {% elif lt.status_motivo and lt.status != 'livre' %}
@@ -67,6 +67,7 @@
           <form method="post" action="{% url 'internacao:leito_situacao' lt.pk %}" class="mt-2">{% csrf_token %}<input type="hidden" name="acao" value="reservar">
             <div class="autocomplete position-relative mb-1" data-autocomplete="{% url 'cadastros:api_pacientes' %}" data-modo="id">
               <input type="hidden" name="paciente" data-ac-valor><input type="text" class="form-control form-control-sm" placeholder="Paciente da reserva" autocomplete="off" data-ac-texto>
+              <div class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 240px; overflow-y: auto;" data-ac-lista></div>
             </div>
             <button class="btn btn-sm btn-outline-primary w-100 py-0">Reservar</button></form>
           <form method="post" action="{% url 'internacao:leito_situacao' lt.pk %}" class="mt-2">{% csrf_token %}<input type="hidden" name="acao" value="bloquear">

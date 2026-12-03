@@ -111,6 +111,8 @@ def dar_alta(i, tipo_saida, usuario, data=None, resumo='', cid_saida=None, desti
                               'destino_transferencia', 'atualizado_em'])
         Movimentacao.objects.create(internacao=i, tipo='alta', data=data, leito_origem=leito,
                                     motivo=i.get_tipo_saida_display(), usuario=usuario)
+        from .prescricao import encerrar
+        encerrar(i, data)
         _mudar_status(leito, 'higienizacao' if higienizar else 'livre', f'Saída de {i.paciente}')
     return i
 
@@ -154,6 +156,13 @@ def mapa(clinica):
     """Unidades ativas com os leitos e o internado atual de cada um."""
     ativas = {i.leito_id: i for i in Internacao.objects.filter(clinica=clinica, status='ativa')
               .select_related('paciente', 'medico', 'operadora')}
+    from django.db.models import Count
+    from .models import Dose
+    atrasos = dict(Dose.objects.filter(clinica=clinica, status='pendente', internacao__status='ativa',
+                                       horario__lt=timezone.now() - timedelta(minutes=Dose.ATRASO_MIN))
+                   .values_list('internacao').annotate(n=Count('id')))
+    for i in ativas.values():
+        i.atrasos = atrasos.get(i.pk, 0)
     unidades = []
     for u in Unidade.objects.filter(clinica=clinica, ativo=True).prefetch_related('leitos'):
         leitos = [lt for lt in u.leitos.all() if lt.ativo]

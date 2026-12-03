@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}Checagem - {{ i.paciente.nome }}{% endblock %}
+{% block head %}{% include "internacao/_estilo_checagem.html" %}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-clipboard2-check"></i>Prescrição e checagem</h1>
+    <p><a href="{% url 'internacao:detalhe' i.pk %}">{{ i.paciente.nome }}</a>{% if i.paciente.idade is not None %}, {{ i.paciente.idade }} anos{% endif %} · leito {{ i.leito }} · {{ i.dias }}º dia{% if not i.ativa %} · <b>internação encerrada</b>{% endif %}</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'internacao:detalhe' i.pk %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Internação</a>
+    {% if atual %}<a href="{% url 'internacao:prescricao_imprimir' atual.pk %}" target="_blank" class="btn btn-light border"><i class="bi bi-printer"></i> Imprimir prescrição</a>{% endif %}
+    {% if prescritor and i.ativa %}<a href="{% url 'internacao:prescrever' i.pk %}" class="btn btn-primary"><i class="bi bi-prescription2"></i> {% if atual %}Renovar / alterar prescrição{% else %}Prescrever{% endif %}</a>{% endif %}
+  </div>
+</div>
+{% if i.paciente.alergias %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-octagon"></i> <b>Alergias:</b> {{ i.paciente.alergias }}</div>{% endif %}
+{% if i.ativa %}
+  {% if not atual %}<div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> Paciente sem prescrição ativa.</div>
+  {% elif atual.vencida %}<div class="alert alert-danger py-2"><i class="bi bi-alarm"></i> Prescrição vencida em {{ atual.fim|date:"d/m H:i" }}: renove a prescrição.</div>
+  {% else %}<div class="alert alert-light border py-2 small"><i class="bi bi-file-earmark-medical"></i> Prescrição de {{ atual.medico }} válida de {{ atual.inicio|date:"d/m H:i" }} a <b>{{ atual.fim|date:"d/m H:i" }}</b>.{% if atual.observacoes %}<div class="mt-1" style="white-space: pre-line"><b>Orientações:</b> {{ atual.observacoes }}</div>{% endif %}</div>{% endif %}
+{% endif %}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <div class="btn-group">
+    <a class="btn btn-light border" href="?dia={{ anterior|date:'Y-m-d' }}" aria-label="Dia anterior"><i class="bi bi-chevron-left"></i></a>
+    <form class="d-inline"><input type="date" name="dia" value="{{ dia|date:'Y-m-d' }}" class="form-control rounded-0" onchange="this.form.submit()" aria-label="Dia"></form>
+    <a class="btn btn-light border" href="?dia={{ seguinte|date:'Y-m-d' }}" aria-label="Dia seguinte"><i class="bi bi-chevron-right"></i></a>
+  </div>
+  {% if dia != hoje %}<a href="?" class="btn btn-sm btn-link">Hoje</a>{% endif %}
+  <div class="legenda-dose small ms-auto">
+    <span class="dose dose-pendente">pendente</span><span class="dose dose-atrasada">atrasado</span><span class="dose dose-administrado">administrado</span>
+    <span class="dose dose-nao_administrado">não administrado</span><span class="dose dose-suspenso">suspenso</span><span class="dose dose-sn">SN</span>
+  </div>
+</div>
+
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
+  <thead><tr><th style="width: 42%">Item prescrito</th><th>Horários de {{ dia|date:"d/m/Y" }}</th></tr></thead>
+  <tbody>
+  {% for ln in linhas %}{% with it=ln.item %}
+    <tr class="{% if it.suspenso %}item-suspenso{% endif %}">
+      <td>
+        <div class="nome-item fw-semibold">{{ it.nome }}</div>
+        <div class="small">{{ it.get_tipo_display }} · {{ it.resumo }}</div>
+        {% if it.observacao %}<div class="small text-muted">{{ it.observacao }}</div>{% endif %}
+        {% if it.suspenso %}<div class="small text-danger">Suspenso em {{ it.suspenso_em|date:"d/m H:i" }} por {{ it.suspenso_por|default:"-" }}: {{ it.motivo_suspensao }}</div>{% endif %}
+        {% if it.prescricao.status == 'substituida' %}<div class="small text-muted">Prescrição de {{ it.prescricao.inicio|date:"d/m H:i" }} (substituída)</div>{% endif %}
+        <div class="d-flex flex-wrap gap-2 mt-1">
+        {% if it.frequencia == 'sn' and not it.suspenso and it.prescricao.vigente and pode_editar and i.ativa %}
+          <div class="dropdown"><button class="btn btn-sm btn-outline-primary py-0" data-bs-toggle="dropdown" data-bs-auto-close="outside">Registrar dose SN</button>
+            <div class="dropdown-menu p-3 shadow" style="min-width: 260px;">
+              <form method="post" action="{% url 'internacao:item_sn' it.pk %}">{% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+                <input name="observacao" class="form-control form-control-sm mb-2" placeholder="Motivo (ex.: dor 7/10, febre 38,5)">
+                <button class="btn btn-sm btn-success w-100">Administrado agora</button></form></div></div>
+        {% endif %}
+        {% if prescritor and not it.suspenso and it.prescricao.status == 'ativa' and i.ativa %}
+          <div class="dropdown"><button class="btn btn-sm btn-link text-danger py-0" data-bs-toggle="dropdown" data-bs-auto-close="outside">Suspender</button>
+            <div class="dropdown-menu p-3 shadow" style="min-width: 260px;">
+              <form method="post" action="{% url 'internacao:item_suspender' it.pk %}">{% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+                <input name="motivo" class="form-control form-control-sm mb-2" placeholder="Motivo da suspensão" required>
+                <button class="btn btn-sm btn-danger w-100">Suspender item</button></form></div></div>
+        {% endif %}
+        </div>
+      </td>
+      <td>
+        {% for d in ln.doses %}{% include "internacao/_dose.html" %}{% empty %}
+          <span class="small text-muted">{% if it.frequencia == 'continuo' %}Contínuo / a critério{% elif it.frequencia == 'sn' %}Nenhuma dose SN neste dia{% else %}Sem horários neste dia{% endif %}</span>
+        {% endfor %}
+      </td>
+    </tr>
+  {% endwith %}{% empty %}
+    <tr><td colspan="2"><div class="vazio"><i class="bi bi-clipboard2"></i>Nenhum item prescrito para este dia.</div></td></tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

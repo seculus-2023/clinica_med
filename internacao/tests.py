@@ -231,3 +231,193 @@ class TelasTests(Base):
         r = self.client.get(reverse('internacao:mapa'))
         self.assertContains(r, 'Mapa de leitos')
         self.assertContains(r, reverse('internacao:leito_list'))
+
+
+# ====================================================================== prescrição e checagem
+from datetime import datetime, time  # noqa: E402
+
+from . import prescricao as rx  # noqa: E402
+from .models import Dose, ItemPrescrito, Prescricao  # noqa: E402
+
+
+def local(*a):
+    return timezone.make_aware(datetime(*a))
+
+
+class AprazamentoTests(TestCase):
+    def horarios(self, inicio, horas=24, **kw):
+        it = ItemPrescrito(**kw)
+        return [timezone.localtime(h).strftime('%d %H:%M') for h in aprazar_(it, inicio, horas)]
+
+    def test_intervalos_horarios_e_dose_unica(self):
+        ini = local(2026, 12, 3, 7, 30)
+        self.assertEqual(self.horarios(ini, frequencia='h8'), ['03 08:00', '03 16:00', '04 00:00'])
+        self.assertEqual(self.horarios(ini, frequencia='h6', primeiro_horario=time(12)),
+                         ['03 12:00', '03 18:00', '04 00:00', '04 06:00'])
+        self.assertEqual(self.horarios(local(2026, 12, 3, 5), frequencia='h6', primeiro_horario=time(12)),
+                         ['03 06:00', '03 12:00', '03 18:00', '04 00:00'])
+        self.assertEqual(self.horarios(ini, frequencia='horarios', horarios='08:00, 20h, 6'),
+                         ['03 08:00', '03 20:00', '04 06:00'])
+        self.assertEqual(self.horarios(ini, frequencia='unica'), ['03 07:30'])
+        self.assertEqual(self.horarios(ini, frequencia='sn'), [])
+        self.assertEqual(self.horarios(local(2026, 12, 3, 9), frequencia='h24', primeiro_horario=time(8)),
+                         ['04 08:00'])
+
+    def test_horario_invalido(self):
+        with self.assertRaises(ErroInternacao):
+            rx.ler_horarios('25:00')
+
+
+def aprazar_(item, inicio, horas):
+    return rx.aprazar(item, inicio, inicio + timedelta(hours=horas))
+
+
+class PrescricaoBase(Base):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.u_med = Usuario.objects.create_user('drpaulo', password='x')
+        perfil = Perfil.objects.create(clinica=cls.clinica, nome='Médico',
+                                       permissoes={'internacao': 'editar', 'consultorio': 'editar'})
+        Vinculo.objects.create(usuario=cls.u_med, clinica=cls.clinica, perfil=perfil)
+        Medico.objects.filter(pk=cls.medico.pk).update(usuario=cls.u_med)
+        cls.u_enf = Usuario.objects.create_user('enf', password='x')
+        enf = Perfil.objects.create(clinica=cls.clinica, nome='Enfermagem', permissoes={'internacao': 'editar'})
+        Vinculo.objects.create(usuario=cls.u_enf, clinica=cls.clinica, perfil=enf)
+
+    def setUp(self):
+        self.i = self.nova(quando=timezone.now() - timedelta(days=1))
+
+    def prescrever(self, itens=None, inicio=None, horas=24):
+        itens = itens or [
+            {'tipo': 'medicamento', 'descricao': 'Ceftriaxona', 'dose': '1 g', 'via': 'EV', 'frequencia': 'h12'},
+            {'tipo': 'medicamento', 'descricao': 'Dipirona', 'dose': '1 g', 'via': 'EV', 'frequencia': 'sn'},
+            {'tipo': 'dieta', 'descricao': 'Dieta branda', 'frequencia': 'continuo'},
+        ]
+        return rx.prescrever(self.i, self.medico, self.u_med, itens, 'Cabeceira 30°', inicio, horas)
+
+
+class PrescricaoTests(PrescricaoBase):
+    def test_emite_e_apraza(self):
+        p = self.prescrever()
+        self.assertEqual(p.itens.count(), 3)
+        self.assertEqual(Dose.objects.filter(item__prescricao=p).count(), 2)  # 12/12h em 24h; SN e dieta sem horário
+        self.assertTrue(p.vigente)
+
+    def test_validacoes(self):
+        with self.assertRaisesMessage(ErroInternacao, 'informe a dose'):
+            self.prescrever([{'tipo': 'medicamento', 'descricao': 'Ceftriaxona', 'via': 'EV', 'frequencia': 'h12'}])
+        with self.assertRaisesMessage(ErroInternacao, 'ao menos um item'):
+            self.prescrever([{'tipo': 'medicamento', 'descricao': ''}])
+        with self.assertRaisesMessage(ErroInternacao, 'horários'):
+            self.prescrever([{'tipo': 'cuidado', 'descricao': 'Glicemia capilar', 'frequencia': 'horarios'}])
+        services.dar_alta(self.i, 'melhorado', self.u)
+        with self.assertRaisesMessage(ErroInternacao, 'encerrada'):
+            self.prescrever()
+
+    def test_nova_prescricao_substitui_e_suspende_horarios_seguintes(self):
+        p1 = self.prescrever(inicio=timezone.now() - timedelta(minutes=50))
+        futuras = Dose.objects.filter(item__prescricao=p1, horario__gte=timezone.now()).count()
+        self.assertGreater(futuras, 0)
+        p2 = self.prescrever()
+        p1.refresh_from_db()
+        self.assertEqual(p1.status, 'substituida')
+        self.assertEqual(Dose.objects.filter(item__prescricao=p1, horario__gte=p2.inicio, status='pendente').count(), 0)
+        self.assertEqual(rx.vigente(self.i), p2)
+        self.assertEqual([x['texto'] for x in rx.itens_para_renovar(p2)], ['Ceftriaxona', 'Dipirona', 'Dieta branda'])
+
+    def test_checagem_desfazer_e_regras(self):
+        p = self.prescrever()
+        d = Dose.objects.filter(item__prescricao=p).order_by('horario').first()
+        rx.checar(d, self.u_enf, 'administrado', observacao='Sem intercorrências')
+        d.refresh_from_db()
+        self.assertEqual((d.status, d.usuario), ('administrado', self.u_enf))
+        with self.assertRaisesMessage(ErroInternacao, 'já está'):
+            rx.checar(d, self.u_enf, 'administrado')
+        with self.assertRaisesMessage(ErroInternacao, 'Só quem checou'):
+            rx.desfazer(d, self.u)
+        rx.desfazer(d, self.u_enf)
+        d.refresh_from_db()
+        self.assertEqual(d.status, 'pendente')
+        with self.assertRaisesMessage(ErroInternacao, 'motivo'):
+            rx.checar(d, self.u_enf, 'nao_administrado')
+        rx.checar(d, self.u_enf, 'nao_administrado', motivo='recusa')
+        ultima = Dose.objects.filter(item__prescricao=p).order_by('horario').last()
+        with self.assertRaisesMessage(ErroInternacao, 'Ainda não é o horário'):
+            rx.checar(ultima, self.u_enf, 'administrado')
+
+    def test_suspender_item_e_dose_sn(self):
+        p = self.prescrever()
+        cef, dip = p.itens.get(descricao='Ceftriaxona'), p.itens.get(descricao='Dipirona')
+        rx.suspender_item(cef, self.u_med, 'Troca de antibiótico')
+        self.assertFalse(cef.doses.filter(status='pendente').exists())
+        rx.registrar_sn(dip, self.u_enf, 'Febre 38,6')
+        self.assertEqual(dip.doses.get().status, 'administrado')
+        with self.assertRaisesMessage(ErroInternacao, 'se necessário'):
+            rx.registrar_sn(cef, self.u_enf)
+
+    def test_alta_encerra_prescricao(self):
+        p = self.prescrever()
+        services.dar_alta(self.i, 'melhorado', self.u)
+        p.refresh_from_db()
+        self.assertEqual(p.status, 'encerrada')
+        self.assertFalse(Dose.objects.filter(item__prescricao=p, status='pendente',
+                                             horario__gte=self.i.data_saida).exists())
+
+
+class PrescricaoTelasTests(PrescricaoBase):
+    def dados(self, **extra):
+        d = {'tipo': ['medicamento', 'cuidado'], 'med_id': ['', ''], 'med_txt': ['Ceftriaxona', 'Sinais vitais'],
+             'dose': ['1 g', ''], 'via': ['EV', ''], 'frequencia': ['h12', 'h6'], 'primeiro_horario': ['', ''],
+             'horarios': ['', ''], 'observacao': ['Diluir em 100 mL SF 0,9%', ''], 'horas': '24',
+             'observacoes': 'Cabeceira 30°'}
+        d.update(extra)
+        return d
+
+    def test_so_medico_prescreve(self):
+        self.entrar(self.u_enf)
+        r = self.client.post(reverse('internacao:prescrever', args=[self.i.pk]), self.dados())
+        self.assertRedirects(r, reverse('internacao:detalhe', args=[self.i.pk]))
+        self.assertFalse(Prescricao.objects.exists())
+
+    def test_medico_prescreve_e_enfermagem_checa(self):
+        self.entrar(self.u_med)
+        r = self.client.get(reverse('internacao:prescrever', args=[self.i.pk]))
+        self.assertContains(r, 'Emitir prescrição')
+        r = self.client.post(reverse('internacao:prescrever', args=[self.i.pk]), self.dados())
+        self.assertRedirects(r, reverse('internacao:checagem', args=[self.i.pk]))
+        p = Prescricao.objects.get()
+        self.assertEqual(p.itens.count(), 2)
+        self.assertEqual(p.itens.first().observacao, 'Diluir em 100 mL SF 0,9%')
+        # renovar já vem preenchido
+        self.assertContains(self.client.get(reverse('internacao:prescrever', args=[self.i.pk])), 'Ceftriaxona')
+        self.entrar(self.u_enf)
+        r = self.client.get(reverse('internacao:checagem', args=[self.i.pk]))
+        self.assertContains(r, 'Ceftriaxona')
+        self.assertNotContains(r, 'Renovar / alterar prescrição')
+        d = Dose.objects.filter(item__prescricao=p).order_by('horario').first()
+        self.client.post(reverse('internacao:dose_checar', args=[d.pk]), {'acao': 'administrado', 'hora': ''})
+        d.refresh_from_db()
+        self.assertEqual(d.status, 'administrado')
+        self.assertContains(self.client.get(reverse('internacao:medicacao')), 'Checagem de medicação')
+        r = self.client.get(reverse('internacao:prescricao_imprimir', args=[p.pk]))
+        self.assertContains(r, 'PRESCRIÇÃO MÉDICA')
+
+    def test_erro_no_formulario_mantem_os_itens(self):
+        self.entrar(self.u_med)
+        r = self.client.post(reverse('internacao:prescrever', args=[self.i.pk]), self.dados(dose=['', '']))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'informe a dose')
+        self.assertContains(r, 'Diluir em 100 mL')
+
+    def test_painel_mostra_atrasados_e_leitura_nao_checa(self):
+        p = self.prescrever(inicio=timezone.now() - timedelta(minutes=55))
+        Dose.objects.filter(item__prescricao=p).update(horario=timezone.now() - timedelta(hours=2))
+        self.entrar(self.u_ver)
+        r = self.client.get(reverse('internacao:medicacao'))
+        self.assertContains(r, 'Ceftriaxona')
+        self.assertEqual(r.context['atrasadas'], 2)
+        d = Dose.objects.filter(item__prescricao=p).first()
+        self.assertEqual(self.client.post(reverse('internacao:dose_checar', args=[d.pk]),
+                                          {'acao': 'administrado'}).status_code, 403)
+        self.assertContains(self.client.get(reverse('internacao:mapa')), 'medicação atrasada')

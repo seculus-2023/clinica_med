@@ -1,0 +1,23 @@
+<div class="linha-pm">
+  <div class="row g-2 align-items-start">
+    <div class="col-6 col-md-2"><select name="tipo" class="form-select form-select-sm" aria-label="Tipo">{% for v, n in tipos %}<option value="{{ v }}" {% if l.tipo == v %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="col-12 col-md-4 order-first order-md-0">
+      <div class="autocomplete position-relative" data-autocomplete="{% url 'cadastros:api_medicamentos' %}" data-modo="livre">
+        <input type="hidden" name="med_id" value="{{ l.med_id|default:'' }}" data-ac-valor>
+        <input type="text" name="med_txt" class="form-control form-control-sm" value="{{ l.texto|default:'' }}" autocomplete="off" data-ac-texto placeholder="Medicamento, solução, dieta ou cuidado" aria-label="Item">
+        <div class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 280px; overflow-y: auto;" data-ac-lista></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2"><input type="text" name="dose" class="form-control form-control-sm" value="{{ l.dose|default:'' }}" placeholder="Dose (ex.: 1 g)" aria-label="Dose"></div>
+    <div class="col-6 col-md-2"><select name="via" class="form-select form-select-sm" aria-label="Via">{% for v, n in vias %}<option value="{{ v }}" {% if l.via == v %}selected{% endif %}>{% if v %}{{ n }}{% else %}Via{% endif %}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><select name="frequencia" class="form-select form-select-sm" aria-label="Frequência" data-freq>{% for v, n in frequencias %}<option value="{{ v }}" {% if l.frequencia == v or not l.frequencia and v == 'h8' %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="row g-2 align-items-start mt-0">
+    <div class="col-6 col-md-3" data-campo="primeiro"><div class="input-group input-group-sm"><span class="input-group-text">1º horário</span>
+      <input type="time" name="primeiro_horario" class="form-control" value="{{ l.primeiro_horario|default:'' }}" aria-label="1º horário" title="Vazio = próxima hora cheia"></div></div>
+    <div class="col-6 col-md-3 d-none" data-campo="horarios"><div class="input-group input-group-sm"><span class="input-group-text">Horários</span>
+      <input type="text" name="horarios" class="form-control" value="{{ l.horarios|default:'' }}" placeholder="08:00, 20:00" aria-label="Horários"></div></div>
+    <div class="col"><input type="text" name="observacao" class="form-control form-control-sm" value="{{ l.observacao|default:'' }}" placeholder="Observação (diluição, tempo de infusão, condição do SN...)" aria-label="Observação"></div>
+    <div class="col-auto"><button type="button" class="btn btn-sm btn-light border text-danger" data-remover-linha aria-label="Remover item"><i class="bi bi-x-lg"></i></button></div>
+  </div>
+</div>

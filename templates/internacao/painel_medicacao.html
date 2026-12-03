@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block titulo %}Checagem de medicação{% endblock %}
+{% block head %}{% include "internacao/_estilo_checagem.html" %}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-capsule-pill"></i>Checagem de medicação</h1><p>Horários pendentes: atrasados e das próximas {{ horas }} hora(s). Atualiza sozinho a cada 5 minutos.</p></div>
+</div>
+{% include "internacao/_abas.html" with aba_i="medicacao" %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-red"><i class="bi bi-alarm"></i></div><div><div class="v">{{ atrasadas }}</div><div class="l">Atrasados (mais de 30 min)</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-blue"><i class="bi bi-clock"></i></div><div><div class="v">{{ total }}</div><div class="l">Pendentes na janela</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="ic ic-teal"><i class="bi bi-people"></i></div><div><div class="v">{{ grupos|length }}</div><div class="l">Pacientes</div></div></div></div>
+</div>
+<form class="d-flex flex-wrap gap-2 mb-3">
+  <select name="unidade" class="form-select" style="max-width: 240px" onchange="this.form.submit()" aria-label="Unidade"><option value="">Todas as unidades</option>{% for u in unidades %}<option value="{{ u.pk }}" {% if unidade == u.pk|stringformat:"s" %}selected{% endif %}>{{ u }}</option>{% endfor %}</select>
+  <select name="horas" class="form-select" style="max-width: 200px" onchange="this.form.submit()" aria-label="Janela">
+    <option value="1" {% if horas == 1 %}selected{% endif %}>Próxima 1 hora</option><option value="2" {% if horas == 2 %}selected{% endif %}>Próximas 2 horas</option>
+    <option value="4" {% if horas == 4 %}selected{% endif %}>Próximas 4 horas</option><option value="6" {% if horas == 6 %}selected{% endif %}>Próximas 6 horas</option>
+    <option value="12" {% if horas == 12 %}selected{% endif %}>Próximas 12 horas</option></select>
+</form>
+{% for g in grupos %}
+<div class="card mb-2"><div class="card-body py-2">
+  <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
+    <div><span class="fw-bold">{{ g.i.leito.unidade }} · {{ g.i.leito.codigo }}</span> — {{ g.i.paciente.nome }}{% if g.i.paciente.alergias %} <span class="text-danger small"><i class="bi bi-exclamation-triangle"></i> alergias: {{ g.i.paciente.alergias|truncatechars:60 }}</span>{% endif %}</div>
+    <a href="{% url 'internacao:checagem' g.i.pk %}" class="small">Folha de checagem</a>
+  </div>
+  {% for d in g.doses %}
+  <div class="d-flex flex-wrap align-items-center gap-2 border-top py-1">
+    {% include "internacao/_dose.html" with mostrar_dia=True %}
+    <span class="fw-semibold">{{ d.item.nome }}</span><span class="small text-muted">{{ d.item.resumo }}{% if d.item.observacao %} · {{ d.item.observacao }}{% endif %}</span>
+  </div>
+  {% endfor %}
+</div></div>
+{% empty %}
+<div class="card"><div class="card-body vazio"><i class="bi bi-check2-all fs-1 d-block mb-2"></i>Nenhum horário pendente nesta janela.</div></div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+// atualiza a cada 5 minutos, mas não enquanto alguém estiver checando (menu aberto)
+setInterval(function () { if (!document.querySelector('.dropdown-menu.show')) location.reload(); }, 300000);
+</script>
+{% endblock %}

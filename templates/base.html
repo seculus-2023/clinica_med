@@ -36,6 +36,7 @@
         <div class="itens">
           <a class="item {% if request.path == '/internacao/' %}active{% endif %}" href="{% url 'internacao:mapa' %}"><i class="bi bi-grid-3x3-gap"></i>Mapa de leitos</a>
           {% if perm|edita:'internacao' %}<a class="item {% ativo '/internacao/internar' %}" href="{% url 'internacao:internar' %}"><i class="bi bi-person-plus"></i>Internar paciente</a>{% endif %}
+          <a class="item {% ativo '/internacao/medicacao' %}" href="{% url 'internacao:medicacao' %}"><i class="bi bi-capsule-pill"></i>Checagem de medicação</a>
           <a class="item {% ativo '/internacao/internados' %}" href="{% url 'internacao:internados' %}"><i class="bi bi-people"></i>Censo / internações</a>
           <a class="item {% ativo '/internacao/indicadores' %}" href="{% url 'internacao:indicadores' %}"><i class="bi bi-graph-up"></i>Indicadores</a>
           {% if perm|edita:'internacao' %}

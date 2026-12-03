@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block titulo %}Prescrição - {{ i.paciente.nome }}{% endblock %}
+{% block head %}<style>
+.linha-pm { padding: .6rem 0; } .linha-pm + .linha-pm { border-top: 1px dashed var(--ma-border, #e2e8f0); }
+</style>{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-prescription2"></i>Prescrição médica</h1>
+    <p>{{ i.paciente.nome }} · leito {{ i.leito }} · {{ i.dias }}º dia · prescritor: {{ medico }}</p></div>
+  <a href="{% url 'internacao:checagem' i.pk %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+{% if i.paciente.alergias %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-octagon"></i> <b>Alergias:</b> {{ i.paciente.alergias }}</div>{% endif %}
+<div id="alertaAlergia" class="alert alert-danger py-2 d-none"><i class="bi bi-exclamation-octagon"></i> <span></span></div>
+<div id="alertaInteracoes" class="alert alert-warning py-2 small d-none"></div>
+{% if atual %}<div class="alert alert-info py-2 small"><i class="bi bi-info-circle"></i>
+  {% if renovando %}Itens copiados da prescrição atual ({{ atual.inicio|date:"d/m H:i" }} a {{ atual.fim|date:"d/m H:i" }}, {{ atual.medico }}). Ajuste e emita para renovar; itens suspensos não foram copiados.{% else %}Prescrição atual válida até {{ atual.fim|date:"d/m H:i" }}.{% endif %}
+  Ao emitir, a prescrição atual é substituída e os horários dela a partir do início desta são suspensos.
+  {% if renovando %}<a href="?vazia=1">Começar em branco</a>{% endif %}</div>{% endif %}
+<form method="post" class="card" id="formPm">{% csrf_token %}
+  <div class="card-body">
+    <div class="row g-3 mb-2">
+      <div class="col-md-4"><label class="form-label" for="inicio">Início da validade</label>
+        <input type="datetime-local" id="inicio" name="inicio" class="form-control" value="{{ post.inicio|default:'' }}"><div class="form-text">Vazio = agora</div></div>
+      <div class="col-md-3"><label class="form-label" for="horas">Validade</label>
+        <select id="horas" name="horas" class="form-select">
+          <option value="12" {% if post.horas == '12' %}selected{% endif %}>12 horas</option>
+          <option value="24" {% if not post.horas or post.horas == '24' %}selected{% endif %}>24 horas</option>
+          <option value="48" {% if post.horas == '48' %}selected{% endif %}>48 horas</option></select></div>
+    </div>
+    <h2 class="h6 mt-3">Itens</h2>
+    <div class="d-none d-md-flex small text-muted gap-2 mb-1"><span style="width:16%">Tipo</span><span style="width:33%">Item</span><span style="width:16%">Dose</span><span style="width:16%">Via</span><span>Frequência</span></div>
+    <div id="linhasPm">{% for l in linhas %}{% include "internacao/_linha_prescricao.html" %}{% endfor %}</div>
+    <button type="button" class="btn btn-sm btn-light border mt-2" id="addLinha"><i class="bi bi-plus-lg"></i> Adicionar item</button>
+    <div class="mt-3"><label class="form-label" for="observacoes">Orientações gerais</label>
+      <textarea id="observacoes" name="observacoes" class="form-control" rows="2" placeholder="Ex.: cabeceira elevada 30°, controle de diurese, comunicar se PAS &lt; 90">{{ observacoes_iniciais }}</textarea></div>
+  </div>
+  <div class="card-footer bg-transparent d-flex justify-content-end gap-2">
+    <button class="btn btn-primary"><i class="bi bi-check2"></i> Emitir prescrição</button>
+  </div>
+</form>
+<template id="tplLinha">{% with l=None %}{% include "internacao/_linha_prescricao.html" %}{% endwith %}</template>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var linhas = document.getElementById('linhasPm');
+  function ajustar(l) {
+    var f = l.querySelector('[data-freq]').value;
+    l.querySelector('[data-campo="horarios"]').classList.toggle('d-none', f !== 'horarios');
+    l.querySelector('[data-campo="primeiro"]').classList.toggle('d-none', f === 'horarios' || f === 'sn' || f === 'continuo');
+  }
+  linhas.querySelectorAll('.linha-pm').forEach(ajustar);
+  document.getElementById('addLinha').addEventListener('click', function () {
+    var div = document.createElement('div'); div.innerHTML = document.getElementById('tplLinha').innerHTML;
+    var el = div.querySelector('.linha-pm'); linhas.appendChild(el); iniciarAutocomplete(el); ajustar(el);
+    el.querySelector('[data-ac-texto]').focus();
+  });
+  linhas.addEventListener('change', function (e) { var l = e.target.closest('.linha-pm'); if (l) ajustar(l); verificar(); });
+  linhas.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-remover-linha]'); if (!b) return;
+    var l = b.closest('.linha-pm');
+    if (linhas.querySelectorAll('.linha-pm').length > 1) { l.remove(); } else { l.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
+    verificar();
+  });
+  linhas.addEventListener('ac:selecionado', function (e) {
+    var l = e.target.closest('.linha-pm');
+    var via = l.querySelector('[name="via"]'), tipo = l.querySelector('[name="tipo"]');
+    if (tipo.value !== 'medicamento' && tipo.value !== 'solucao') tipo.value = 'medicamento';
+    var v = (e.detail.via || '').toLowerCase(), mapa = [['endoven', 'EV'], ['intraven', 'EV'], ['intramus', 'IM'], ['subcut', 'SC'],
+      ['subling', 'SL'], ['inala', 'INAL'], ['nebul', 'NEB'], ['oft', 'OFT'], ['otol', 'OTO'], ['nasal', 'NAS'], ['transd', 'TD'],
+      ['retal', 'RET'], ['tópic', 'TOP'], ['topic', 'TOP'], ['dermat', 'TOP'], ['oral', 'VO']];
+    if (!via.value) { for (var k = 0; k < mapa.length; k++) { if (v.indexOf(mapa[k][0]) >= 0) { via.value = mapa[k][1]; break; } } }
+    verificar();
+  });
+  var alerta = document.getElementById('alertaAlergia'), caixa = document.getElementById('alertaInteracoes'), timer = null;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+  function verificar() { clearTimeout(timer); timer = setTimeout(checar, 400); }
+  function checar() {
+    var p = new URLSearchParams(); p.append('paciente', '{{ i.paciente_id }}');
+    linhas.querySelectorAll('.linha-pm').forEach(function (l) {
+      var t = l.querySelector('[name="tipo"]').value; if (t !== 'medicamento' && t !== 'solucao') return;
+      var id = l.querySelector('[name="med_id"]').value, tx = l.querySelector('[name="med_txt"]').value;
+      if (id) p.append('med', id); else if (tx) p.append('txt', tx);
+    });
+    fetch('{% url "cadastros:api_verificar_prescricao" %}?' + p, { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        var c = (d.conflitos_alergia || []).map(function (x) { return x.item + ' (' + x.alergia + ')'; });
+        if (c.length) { alerta.querySelector('span').textContent = 'POSSÍVEL CONFLITO COM ALERGIA: ' + c.join(', '); alerta.classList.remove('d-none'); }
+        else { alerta.classList.add('d-none'); }
+        if (d.interacoes.length) {
+          var cor = { contraindicada: 'danger', grave: 'danger', moderada: 'warning', leve: 'info' };
+          caixa.innerHTML = '<div class="fw-bold mb-1"><i class="bi bi-exclamation-diamond-fill"></i> Interações medicamentosas</div>' +
+            d.interacoes.map(function (i) {
+              return '<div class="mb-1"><span class="badge text-bg-' + (cor[i.gravidade] || 'secondary') + '">' + esc(i.gravidade_txt) + '</span> <b>' +
+                esc(i.a) + '</b> × <b>' + esc(i.b) + '</b>: ' + esc(i.efeito) + (i.conduta ? ' <i>Conduta: ' + esc(i.conduta) + '</i>' : '') + '</div>';
+            }).join('') + '<div class="small text-muted mt-1">Apoio à decisão — confirme em bula/compêndio oficial.</div>';
+          caixa.classList.remove('d-none');
+        } else { caixa.classList.add('d-none'); }
+      }).catch(function () {});
+  }
+  checar();
+})();
+</script>
+{% endblock %}
