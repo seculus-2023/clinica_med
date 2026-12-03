@@ -149,7 +149,15 @@ function iniciarNotificacoes() {
 
     // ---------- Menu lateral (mobile) ----------
     document.querySelectorAll('[data-menu-toggle]').forEach(function (b) {
-      b.addEventListener('click', function () { document.body.classList.toggle('menu-aberto'); });
+      b.addEventListener('click', function () {
+        if (window.matchMedia('(min-width: 992px)').matches) {
+          // computador: recolhe/expande o menu e lembra a escolha
+          var rec = document.documentElement.classList.toggle('menu-recolhido');
+          try { localStorage.setItem('menuRecolhido', rec ? '1' : '0'); } catch (e) {}
+        } else {
+          document.body.classList.toggle('menu-aberto');
+        }
+      });
     });
 
     // ---------- Confirmações ----------
