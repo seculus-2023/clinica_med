@@ -77,8 +77,9 @@ class InsumoAtendimento(ClinicaModel):
 
 class MovimentoEstoque(ClinicaModel):
     TIPOS = [('entrada', 'Entrada (compra)'), ('ajuste_mais', 'Ajuste (+)'), ('saida', 'Saída / consumo'),
-             ('perda', 'Perda / vencimento'), ('ajuste_menos', 'Ajuste (-)')]
-    ENTRADAS = ('entrada', 'ajuste_mais')
+             ('perda', 'Perda / vencimento'), ('ajuste_menos', 'Ajuste (-)'),
+             ('dispensacao', 'Dispensação a paciente'), ('devolucao', 'Devolução de paciente')]
+    ENTRADAS = ('entrada', 'ajuste_mais', 'devolucao')
     produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='movimentos')
     tipo = models.CharField(max_length=15, choices=TIPOS, default='entrada')
     quantidade = models.DecimalField(max_digits=12, decimal_places=2)

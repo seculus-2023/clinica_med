@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block titulo %}Farmácia - movimentação por paciente{% endblock %}
+{% block head %}<style>@media print { .sidebar, .topbar, .no-print, .nav-pills { display: none !important; } .main { margin: 0 !important; } }</style>{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-arrow-left-right"></i>Entradas e saídas por paciente</h1><p>Dispensações (saídas) e devoluções (entradas ou descarte) de {{ inicio|date:"d/m/Y" }} a {{ fim|date:"d/m/Y" }}.</p></div>
+  <button type="button" class="btn btn-light border no-print" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
+</div>
+{% include "farmacia/_abas.html" with aba_f="movimentacao" %}
+<form class="d-flex flex-wrap gap-2 mb-3 no-print">
+  <input type="date" name="inicio" value="{{ inicio|date:'Y-m-d' }}" class="form-control" style="max-width: 170px" aria-label="De">
+  <input type="date" name="fim" value="{{ fim|date:'Y-m-d' }}" class="form-control" style="max-width: 170px" aria-label="Até">
+  <select name="produto" class="form-select" style="max-width: 280px" aria-label="Medicamento"><option value="">Todos os medicamentos</option>{% for p in produtos %}<option value="{{ p.pk }}" {% if f.produto == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.nome }}</option>{% endfor %}</select>
+  <div style="min-width: 260px"><div class="autocomplete position-relative" data-autocomplete="{% url 'cadastros:api_pacientes' %}" data-modo="id" data-campo="codigo">
+    <input type="hidden" name="paciente" value="{{ f.paciente|default:'' }}" data-ac-valor>
+    <input type="text" class="form-control" value="{{ paciente_sel.nome|default:'' }}" placeholder="Paciente (todos)" autocomplete="off" data-ac-texto aria-label="Paciente">
+    <div class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 280px; overflow-y: auto;" data-ac-lista></div></div></div>
+  <button class="btn btn-light border"><i class="bi bi-search"></i> Filtrar</button>
+  {% if f.paciente or f.produto %}<a href="?inicio={{ inicio|date:'Y-m-d' }}&fim={{ fim|date:'Y-m-d' }}" class="btn btn-link">Limpar</a>{% endif %}
+</form>
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6">Totais por medicamento</h2>
+  <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Medicamento</th><th class="num">Saídas</th><th class="num">Devolvido ao estoque</th><th class="num">Descartado</th><th class="num">Pacientes</th></tr></thead>
+    <tbody>{% for r in por_produto %}<tr><td>{{ r.produto.nome }}</td><td class="num">{{ r.saida|floatformat:"-2" }} {{ r.produto.unidade }}</td><td class="num">{{ r.entrada|floatformat:"-2" }}</td><td class="num">{{ r.descarte|floatformat:"-2" }}</td><td class="num">{{ r.pacientes|length }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="text-muted">Sem movimentação no período.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div></div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle">
+  <thead><tr><th>Data</th><th>Movimento</th><th>Paciente</th><th>Medicamento</th><th>Lote</th><th class="num">Qtd.</th><th>Detalhe</th><th>Disp.</th></tr></thead>
+  <tbody>{% for ln in linhas %}<tr>
+    <td class="text-nowrap">{{ ln.data|date:"d/m/Y" }}</td>
+    <td>{% if ln.tipo == 'saida' %}<span class="badge text-bg-primary">Saída</span>{% elif ln.tipo == 'entrada' %}<span class="badge text-bg-success">Entrada</span>{% else %}<span class="badge text-bg-secondary">Descarte</span>{% endif %}</td>
+    <td><a href="{% url 'farmacia:paciente' ln.paciente.pk %}">{{ ln.paciente }}</a></td>
+    <td>{{ ln.produto.nome }}</td><td>{{ ln.lote|default:"-" }}</td>
+    <td class="num">{{ ln.quantidade|floatformat:"-2" }} {{ ln.produto.unidade }}</td>
+    <td class="small">{{ ln.detalhe }}</td>
+    <td><a href="{% url 'farmacia:detalhe' ln.disp.pk %}">nº {{ ln.disp.numero }}</a></td></tr>
+  {% empty %}<tr><td colspan="8"><div class="vazio"><i class="bi bi-arrow-left-right"></i>Nenhuma movimentação no período.</div></td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

@@ -11,6 +11,7 @@ MODULOS = [
     ('cadastros', 'Cadastros'),
     ('sessoes', 'Pacotes de sessões'),
     ('estoque', 'Estoque'),
+    ('farmacia', 'Farmácia (dispensação)'),
     ('financeiro', 'Financeiro'),
     ('convenios', 'Convênios e faturamento TISS'),
     ('prontuario', 'Prontuário eletrônico'),

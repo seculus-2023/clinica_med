@@ -8,6 +8,7 @@
   <div class="d-flex flex-wrap gap-2">
     {% if ver_prontuario %}<a href="{% url 'prontuario:consulta_paciente' p.pk %}" class="btn btn-outline-primary"><i class="bi bi-journal-medical"></i> Prontuário</a>{% endif %}
     {% if perm|edita:'agenda' %}<a href="{% url 'agenda:novo' %}?paciente={{ p.pk }}" class="btn btn-primary"><i class="bi bi-calendar-plus"></i> Agendar</a>{% endif %}
+    {% if perm|pode:'farmacia' %}<a href="{% url 'farmacia:paciente' p.pk %}" class="btn btn-outline-primary"><i class="bi bi-capsule"></i> Farmácia</a>{% endif %}
     {% if perm|edita:'sessoes' %}<a href="{% url 'agenda:pacote_novo' %}?paciente={{ p.pk }}" class="btn btn-outline-primary"><i class="bi bi-stack"></i> Vender pacote</a>{% endif %}
     {% if perm|edita:'cadastros' %}<a href="{% url 'cadastros:paciente_editar' p.pk %}" class="btn btn-light"><i class="bi bi-pencil"></i> Editar</a>{% endif %}
     {% if p.celular %}<a href="https://wa.me/{{ p.celular|whatsapp_numero }}" target="_blank" rel="noopener" class="btn btn-light"><i class="bi bi-whatsapp text-success"></i></a>{% endif %}

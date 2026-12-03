@@ -77,7 +77,7 @@
       <a class="item {% ativo '/documentos/modelos' %}" href="{% url 'documentos:modelo_list' %}"><i class="bi bi-file-text"></i>Modelos de documentos</a>
       {% endif %}
 
-      {% if perm|pode:'financeiro' or perm|pode:'estoque' %}<div class="sec">Gestão</div>{% endif %}
+      {% if perm|pode:'financeiro' or perm|pode:'estoque' or perm|pode:'farmacia' %}<div class="sec">Gestão</div>{% endif %}
       {% if perm|pode:'financeiro' %}
       <a class="item {% if request.path == '/financeiro/' or '/financeiro/lancamentos' in request.path %}active{% endif %}" href="{% url 'financeiro:lancamentos' %}"><i class="bi bi-cash-coin"></i>Contas a pagar / receber</a>
       <a class="item {% ativo '/financeiro/caixa' %}" href="{% url 'financeiro:caixa' %}"><i class="bi bi-safe"></i>Caixa do dia</a>
@@ -90,6 +90,9 @@
       {% if perm|pode:'convenios' %}
       <a class="item {% ativo '/convenios/guias' '/convenios/lotes' '/convenios/glosas' %}" href="{% url 'convenios:guias' %}"><i class="bi bi-file-earmark-medical"></i>Faturamento TISS</a>
       <a class="item {% ativo '/convenios/operadoras' '/convenios/planos' '/convenios/precos' %}" href="{% url 'convenios:operadora_list' %}"><i class="bi bi-building-check"></i>Convênios</a>
+      {% endif %}
+      {% if perm|pode:'farmacia' %}
+      <a class="item {% ativo '/farmacia' %}" href="{% url 'farmacia:painel' %}"><i class="bi bi-capsule"></i>Farmácia</a>
       {% endif %}
       {% if perm|pode:'estoque' %}
       <a class="item {% ativo '/estoque/produtos' %}" href="{% url 'estoque:produto_list' %}"><i class="bi bi-box-seam"></i>Estoque</a>

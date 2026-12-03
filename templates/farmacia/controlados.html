@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block titulo %}Livro de controlados{% endblock %}
+{% block head %}<style>@media print { .sidebar, .topbar, .no-print, .nav-pills { display: none !important; } .main { margin: 0 !important; } .livro { break-inside: avoid; } }</style>{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-shield-lock"></i>Livro de registro de controlados</h1><p>Escrituração de {{ inicio|date:"d/m/Y" }} a {{ fim|date:"d/m/Y" }} dos medicamentos marcados como controlados no cadastro (Portaria SVS/MS 344/98).</p></div>
+  <div class="d-flex gap-2 no-print">
+    <form><input type="month" name="mes" value="{{ mes }}" class="form-control" onchange="this.form.submit()" aria-label="Mês"></form>
+    <button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
+  </div>
+</div>
+{% include "farmacia/_abas.html" with aba_f="controlados" %}
+{% for b in livro %}
+<div class="card mb-3 livro"><div class="card-body">
+  <div class="d-flex justify-content-between flex-wrap gap-2">
+    <h2 class="h6 mb-1">{{ b.produto.nome }}{% if b.produto.medicamento.registro_anvisa %} <span class="text-muted small fw-normal">· Reg. ANVISA {{ b.produto.medicamento.registro_anvisa }}</span>{% endif %}</h2>
+    <div class="small">Saldo anterior <strong>{{ b.saldo_anterior|floatformat:"-2" }}</strong> · Entradas <strong>{{ b.entradas|floatformat:"-2" }}</strong> · Saídas <strong>{{ b.saidas|floatformat:"-2" }}</strong> · Saldo final <strong>{{ b.saldo_final|floatformat:"-2" }} {{ b.produto.unidade }}</strong></div>
+  </div>
+  <div class="small text-muted mb-2">{{ b.produto.medicamento.principio_ativo }}{% if b.produto.medicamento.apresentacao %} · {{ b.produto.medicamento.apresentacao }}{% endif %}</div>
+  <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Data</th><th>Histórico</th><th>Lote</th><th class="num">Entrada</th><th class="num">Saída</th><th class="num">Saldo</th><th>Paciente / origem</th><th>Receita / prescritor</th></tr></thead>
+    <tbody>{% for ln in b.linhas %}<tr>
+      <td class="text-nowrap">{{ ln.m.data|date:"d/m/Y" }}</td>
+      <td>{{ ln.m.get_tipo_display }}</td><td>{{ ln.m.lote|default:"-" }}</td>
+      <td class="num">{% if ln.m.sinal > 0 %}{{ ln.m.quantidade|floatformat:"-2" }}{% endif %}</td>
+      <td class="num">{% if ln.m.sinal < 0 %}{{ ln.m.quantidade|floatformat:"-2" }}{% endif %}</td>
+      <td class="num fw-semibold">{{ ln.saldo|floatformat:"-2" }}</td>
+      <td class="small">{% if ln.m.paciente %}{{ ln.m.paciente }}{% if ln.disp %}<br><span class="text-muted">Retirou: {{ ln.disp.quem_retirou }}{% if ln.disp.documento_retirada %} · {{ ln.disp.documento_retirada }}{% endif %}</span>{% endif %}{% else %}{{ ln.m.fornecedor|default:ln.m.motivo|default:"-" }}{% if ln.m.nota_fiscal %} · NF {{ ln.m.nota_fiscal }}{% endif %}{% endif %}</td>
+      <td class="small">{% if ln.disp %}{% if ln.disp.receita_numero %}nº {{ ln.disp.receita_numero }}{% if ln.disp.receita_data %} de {{ ln.disp.receita_data|date:"d/m/Y" }}{% endif %}<br>{% endif %}{{ ln.disp.prescritor_txt }}{% else %}-{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="8" class="text-muted">Sem movimentação no período.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div></div>
+{% empty %}
+<div class="card"><div class="card-body"><div class="vazio"><i class="bi bi-shield-check"></i>Nenhum medicamento controlado com movimentação ou saldo. Marque <strong>Controlado</strong> no cadastro do medicamento e vincule-o ao produto do estoque.</div></div></div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block titulo %}Dispensar medicamentos{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-capsule"></i>Dispensar medicamentos</h1><p>Saída para o paciente: o estoque é baixado pelo lote de validade mais próxima, ou pelo lote escolhido.</p></div>
+  <a href="{% url 'farmacia:painel' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+
+{% if paciente and paciente.alergias %}
+<div class="alert alert-danger d-flex gap-2"><i class="bi bi-exclamation-octagon-fill fs-5"></i><div><strong>Alergias de {{ paciente.nome }}:</strong> {{ paciente.alergias }}</div></div>
+{% endif %}
+
+{% if receita %}
+<div class="card mb-3 border-primary"><div class="card-body">
+  <div class="d-flex justify-content-between flex-wrap gap-2">
+    <h2 class="h6 mb-2"><i class="bi bi-file-earmark-medical"></i> {{ receita.get_tipo_display }} de {{ receita.data|date:"d/m/Y" }} · {{ receita.medico }}</h2>
+    <a href="{% url 'farmacia:dispensar' %}?paciente={{ receita.paciente_id }}" class="small">Dispensar sem esta receita</a>
+  </div>
+  <table class="table table-sm mb-0 small">
+    <thead><tr><th>Prescrito</th><th>Quantidade</th><th>Posologia</th><th>Produto na farmácia</th><th>Já dispensado</th></tr></thead>
+    <tbody>{% for s in sugestao %}<tr>
+      <td>{{ s.item.nome }}</td><td>{{ s.item.quantidade|default:"-" }}</td><td>{{ s.item.posologia|default:"-" }}</td>
+      <td>{% if s.produto %}{{ s.produto.nome }} <span class="text-muted">(saldo {{ s.produto.saldo|floatformat:"-2" }})</span>{% else %}<span class="text-danger">sem produto vinculado no estoque</span>{% endif %}</td>
+      <td>{% if s.ja_dispensado %}<span class="badge text-bg-warning">{{ s.ja_dispensado|floatformat:"-2" }}</span>{% else %}-{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+</div></div>
+{% elif receitas_paciente %}
+<div class="alert alert-info"><i class="bi bi-file-earmark-medical"></i> Receitas deste paciente ainda não dispensadas:
+  {% for r in receitas_paciente %}<a href="?receita={{ r.pk }}" class="btn btn-sm btn-outline-primary ms-1">{{ r.data|date:"d/m/Y" }} · {{ r.medico }}</a>{% endfor %}
+</div>
+{% endif %}
+
+<form method="post" novalidate id="form-disp">
+  {% csrf_token %}
+  {% if receita %}<input type="hidden" name="prescricao" value="{{ receita.pk }}">{% endif %}
+  <div class="card mb-3"><div class="card-body">
+    {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="row g-3">
+      {% include "_campo.html" with f=form.paciente col="col-md-6" %}
+      {% include "_campo.html" with f=form.finalidade col="col-md-3" %}
+      {% include "_campo.html" with f=form.data col="col-md-3" %}
+    </div>
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <h2 class="h6"><i class="bi bi-capsule-pill"></i> Medicamentos</h2>
+    <div class="table-responsive"><table class="table align-middle mb-0" id="itens">
+      <thead><tr><th style="min-width:240px">Medicamento</th><th style="min-width:200px">Lote</th><th style="width:110px">Qtd.</th><th style="min-width:200px">Posologia / observação</th><th style="width:120px">Valor unit.</th></tr></thead>
+      <tbody>{% for ln in linhas %}<tr data-linha="{{ forloop.counter0 }}">
+        <td><select name="produto_{{ forloop.counter0 }}" class="form-select" data-produto aria-label="Medicamento">
+            <option value="">—</option>{% for p in produtos %}<option value="{{ p.pk }}" {% if ln.produto_id == p.pk %}selected{% endif %}>{{ p.nome }}</option>{% endfor %}</select>
+          <div class="form-text" data-info></div>
+          <input type="hidden" name="item_prescricao_{{ forloop.counter0 }}" value="{{ ln.item_prescricao_id }}"></td>
+        <td><select name="lote_{{ forloop.counter0 }}" class="form-select" data-lote data-inicial="{% if ln.lote is None %}{{ lote_auto }}{% else %}{{ ln.lote }}{% endif %}" aria-label="Lote"><option value="{{ lote_auto }}">Automático (vence primeiro)</option></select></td>
+        <td><input name="quantidade_{{ forloop.counter0 }}" class="form-control" inputmode="decimal" value="{% if ln.quantidade is not None %}{{ ln.quantidade|floatformat:"-2" }}{% endif %}" aria-label="Quantidade"></td>
+        <td><input name="posologia_{{ forloop.counter0 }}" class="form-control" value="{{ ln.posologia }}" aria-label="Posologia"></td>
+        <td><input name="valor_{{ forloop.counter0 }}" class="form-control" inputmode="decimal" value="{% if ln.valor_unitario %}{{ ln.valor_unitario }}{% endif %}" placeholder="0,00" aria-label="Valor unitário" data-valor></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <input type="hidden" name="n_linhas" value="{{ linhas|length }}">
+    <div class="form-text">Deixe o lote em "Automático" para baixar do lote que vence primeiro (lotes vencidos nunca são usados). Valor unitário só é necessário se houver cobrança.</div>
+    <div class="alert alert-warning py-2 small mt-3 mb-0" id="aviso-controlado" hidden><i class="bi bi-shield-lock"></i> Há medicamento <strong>controlado</strong>: informe a receita (nº e data), o prescritor e, na entrega, o documento de quem retira.</div>
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <h2 class="h6"><i class="bi bi-person-vcard"></i> Receita e retirada</h2>
+    <div class="row g-3">
+      {% include "_campo.html" with f=form.medico col="col-md-4" %}
+      {% include "_campo.html" with f=form.prescritor_externo col="col-md-4" %}
+      {% include "_campo.html" with f=form.prescritor_registro col="col-md-4" %}
+      {% include "_campo.html" with f=form.receita_numero col="col-md-4" %}
+      {% include "_campo.html" with f=form.receita_data col="col-md-4" %}
+      <div class="col-md-4"></div>
+      {% include "_campo.html" with f=form.retirado_por col="col-md-4" %}
+      {% include "_campo.html" with f=form.retirado_documento col="col-md-4" %}
+      {% include "_campo.html" with f=form.cobrar col="col-md-4" %}
+      {% include "_campo.html" with f=form.observacoes col="col-12" %}
+    </div>
+  </div>
+  <div class="card-footer bg-transparent d-flex gap-2 justify-content-between align-items-center">
+    <span class="small text-muted" id="total"></span>
+    <button class="btn btn-primary"><i class="bi bi-check2"></i> Registrar dispensação</button>
+  </div></div>
+</form>
+
+{% if ultimas %}
+<div class="card"><div class="card-body">
+  <h2 class="h6"><i class="bi bi-clock-history"></i> Últimas dispensações de {{ paciente.nome }}</h2>
+  <ul class="list-unstyled small mb-0">{% for d in ultimas %}<li><a href="{% url 'farmacia:detalhe' d.pk %}">nº {{ d.numero }}</a> · {{ d.data|date:"d/m/Y H:i" }} · {% for i in d.itens.all %}{{ i.quantidade|floatformat:"-2" }} {{ i.produto.nome }}{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endfor %}</ul>
+  <a href="{% url 'farmacia:paciente' paciente.pk %}" class="small">Histórico completo</a>
+</div></div>
+{% endif %}
+{{ produtos_json|json_script:"dados-produtos" }}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var dados = JSON.parse(document.getElementById('dados-produtos').textContent);
+  var auto = '{{ lote_auto }}';
+  var form = document.getElementById('form-disp');
+  function num(v) { v = (v || '').replace(/\./g, '').replace(',', '.'); return parseFloat(v) || 0; }
+  function fmt(v) { return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function montarLinha(tr, inicial) {
+    var p = dados[tr.querySelector('[data-produto]').value];
+    var sel = tr.querySelector('[data-lote]'), info = tr.querySelector('[data-info]');
+    var atual = inicial !== undefined ? inicial : sel.value;
+    sel.innerHTML = '';
+    var o = new Option('Automático (vence primeiro)', auto); sel.add(o);
+    info.innerHTML = '';
+    if (!p) return;
+    p.lotes.forEach(function (l) {
+      var txt = (l.lote || 'Sem lote') + (l.validade ? ' · val. ' + l.validade : '') + ' · ' + l.saldo.replace('.', ',') + ' ' + p.unidade + (l.vencido ? ' · VENCIDO' : '');
+      var op = new Option(txt, l.lote); op.disabled = l.vencido; sel.add(op);
+    });
+    sel.value = atual; if (sel.value !== atual) sel.value = auto;
+    info.innerHTML = 'Saldo ' + p.saldo.replace('.', ',') + ' ' + p.unidade + (p.controlado ? ' · <span class="badge text-bg-danger">controlado</span>' : '');
+    var v = tr.querySelector('[data-valor]');
+    if (p.preco && !v.value) v.placeholder = 'PMC ' + p.preco.replace('.', ',');
+  }
+  function resumo() {
+    var ctrl = false, total = 0;
+    form.querySelectorAll('tr[data-linha]').forEach(function (tr) {
+      var p = dados[tr.querySelector('[data-produto]').value];
+      if (p && p.controlado) ctrl = true;
+      total += num(tr.querySelector('[name^="quantidade_"]').value) * num(tr.querySelector('[data-valor]').value);
+    });
+    document.getElementById('aviso-controlado').hidden = !ctrl;
+    document.getElementById('total').textContent = total ? 'Total a cobrar: R$ ' + fmt(total) : '';
+  }
+  form.querySelectorAll('tr[data-linha]').forEach(function (tr) {
+    montarLinha(tr, tr.querySelector('[data-lote]').dataset.inicial);
+    tr.querySelector('[data-produto]').addEventListener('change', function () { montarLinha(tr, auto); resumo(); });
+  });
+  form.addEventListener('input', resumo);
+  resumo();
+  {% if not receita and request.method == 'GET' %}
+  form.addEventListener('ac:selecionado', function (e) {
+    if (e.target.closest('.autocomplete') && e.detail && e.detail.id) location.search = '?paciente=' + e.detail.id;
+  });
+  {% endif %}
+})();
+</script>
+{% endblock %}

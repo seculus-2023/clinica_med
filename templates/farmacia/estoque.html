@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}Farmácia - estoque por lote{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-boxes"></i>Estoque de medicamentos por lote</h1><p>Saldo de cada lote em ordem de validade (o primeiro a vencer é o primeiro a sair).</p></div>
+  {% if pode_editar %}<a href="{% url 'farmacia:entrada' %}" class="btn btn-primary"><i class="bi bi-box-arrow-in-down"></i> Nova entrada</a>{% endif %}
+</div>
+{% include "farmacia/_abas.html" with aba_f="estoque" %}
+<form class="d-flex flex-wrap gap-2 mb-3">
+  <input name="q" value="{{ f.q }}" class="form-control" style="max-width: 300px" placeholder="Nome, princípio ativo ou código" aria-label="Buscar">
+  <select name="situacao" class="form-select" style="max-width: 240px" onchange="this.form.submit()" aria-label="Situação">
+    <option value="">Todos</option><option value="baixo" {% if f.situacao == 'baixo' %}selected{% endif %}>Abaixo do mínimo</option><option value="vencendo" {% if f.situacao == 'vencendo' %}selected{% endif %}>Com lote vencido ou vencendo (60 dias)</option></select>
+  <div class="form-check align-self-center"><input class="form-check-input" type="checkbox" name="controlados" value="1" id="ctrl" {% if f.controlados %}checked{% endif %} onchange="this.form.submit()"><label class="form-check-label" for="ctrl">Só controlados</label></div>
+  <button class="btn btn-light border"><i class="bi bi-search"></i></button>
+</form>
+<div class="card"><div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Medicamento</th><th class="num">Saldo</th><th class="num">Mínimo</th><th>Lotes (validade · saldo)</th><th></th></tr></thead>
+  <tbody>{% for ln in linhas %}<tr {% if ln.p.abaixo_minimo %}class="table-warning"{% endif %}>
+    <td class="fw-semibold">{{ ln.p.nome }}{% if ln.controlado %} <span class="badge text-bg-danger">controlado</span>{% endif %}
+      {% if ln.p.medicamento %}<div class="small text-muted fw-normal">{{ ln.p.medicamento.principio_ativo|truncatechars:60 }}</div>{% endif %}</td>
+    <td class="num text-nowrap">{{ ln.p.saldo|floatformat:"-2" }} {{ ln.p.unidade }}</td>
+    <td class="num">{{ ln.p.estoque_minimo|floatformat:"-2" }}</td>
+    <td>{% for g in ln.lotes %}<span class="badge {% if g.vencido %}text-bg-danger{% elif g.dias is not None and g.dias <= 60 %}text-bg-warning{% else %}text-bg-light border{% endif %} me-1 mb-1 fw-normal">{{ g.lote|default:"sem lote" }}{% if g.validade %} · {{ g.validade|date:"d/m/Y" }}{% endif %} · {{ g.saldo|floatformat:"-2" }}</span>{% empty %}<span class="text-muted small">sem saldo</span>{% endfor %}</td>
+    <td class="text-end text-nowrap">
+      {% if pode_editar %}<a href="{% url 'farmacia:entrada' %}?produto={{ ln.p.pk }}" class="btn btn-sm btn-light" title="Entrada"><i class="bi bi-box-arrow-in-down"></i></a>{% endif %}
+      <a href="{% url 'estoque:produto_kardex' ln.p.pk %}" class="btn btn-sm btn-light" title="Movimentações"><i class="bi bi-clock-history"></i></a></td></tr>
+  {% empty %}<tr><td colspan="5"><div class="vazio"><i class="bi bi-capsule"></i>Nenhum medicamento no estoque. Cadastre produtos com a categoria <strong>Medicamento</strong> em <a href="{% url 'estoque:produto_list' %}">Estoque</a>.</div></td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block titulo %}Farmácia - {{ p.nome }}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-person-heart"></i>{{ p.nome }}</h1><p>Medicamentos entregues, administrados e devolvidos por este paciente.</p></div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'cadastros:paciente_ficha' p.pk %}" class="btn btn-light border"><i class="bi bi-person-vcard"></i> Ficha</a>
+    {% if pode_editar %}<a href="{% url 'farmacia:dispensar' %}?paciente={{ p.pk }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Dispensar</a>{% endif %}
+  </div>
+</div>
+{% if p.alergias %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-octagon"></i> <strong>Alergias:</strong> {{ p.alergias }}</div>{% endif %}
+{% if receitas %}
+<div class="alert alert-info"><i class="bi bi-file-earmark-medical"></i> Receitas aguardando dispensação:
+  {% for r in receitas %}{% if pode_editar %}<a href="{% url 'farmacia:dispensar' %}?receita={{ r.pk }}" class="btn btn-sm btn-outline-primary ms-1">{{ r.data|date:"d/m/Y" }} · {{ r.medico }}</a>{% else %}<span class="ms-1">{{ r.data|date:"d/m/Y" }} · {{ r.medico }}</span>{% endif %}{% endfor %}
+</div>
+{% endif %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card"><div class="card-body">
+      <h2 class="h6"><i class="bi bi-capsule-pill"></i> Resumo por medicamento</h2>
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Medicamento</th><th class="num">Saiu</th><th class="num">Devolvido</th><th class="num">Líquido</th><th>Última</th></tr></thead>
+        <tbody>{% for r in resumo %}<tr><td>{{ r.produto.nome }}</td><td class="num">{{ r.dispensado|floatformat:"-2" }}</td><td class="num">{{ r.devolvido|floatformat:"-2" }}</td><td class="num fw-semibold">{{ r.liquido|floatformat:"-2" }} {{ r.produto.unidade }}</td><td class="small">{{ r.ultima|date:"d/m/Y" }}</td></tr>
+        {% empty %}<tr><td colspan="5" class="text-muted">Nenhum medicamento dispensado.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div></div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
+      <thead><tr><th>Nº</th><th>Data</th><th>Itens</th><th>Finalidade</th><th>Situação</th><th></th></tr></thead>
+      <tbody>{% for d in dispensacoes %}<tr {% if d.estornada %}class="text-muted"{% endif %}>
+        <td>{{ d.numero }}</td><td class="text-nowrap">{{ d.data|date:"d/m/Y H:i" }}</td>
+        <td class="small">{% for i in d.itens.all %}{{ i.quantidade|floatformat:"-2" }} {{ i.produto.nome }}{% if i.devolvido %} <span class="text-muted">(dev. {{ i.devolvido|floatformat:"-2" }})</span>{% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+        <td>{% if d.finalidade == 'administracao' %}Na clínica{% else %}Entrega{% endif %}</td>
+        <td><span class="badge text-bg-{% if d.estornada %}secondary{% else %}success{% endif %}">{{ d.get_status_display }}</span></td>
+        <td class="text-end"><a href="{% url 'farmacia:detalhe' d.pk %}" class="btn btn-sm btn-primary">Abrir</a></td></tr>
+      {% empty %}<tr><td colspan="6"><div class="vazio"><i class="bi bi-capsule"></i>Nenhuma dispensação para este paciente.</div></td></tr>{% endfor %}</tbody>
+    </table></div></div>
+  </div>
+</div>
+{% endblock %}

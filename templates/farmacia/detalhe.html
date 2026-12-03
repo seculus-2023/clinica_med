@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load clinica_tags %}
+{% block titulo %}Dispensação nº {{ d.numero }}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-capsule"></i>Dispensação nº {{ d.numero }} <span class="badge text-bg-{% if d.estornada %}secondary{% else %}success{% endif %} fs-6 align-middle">{{ d.get_status_display }}</span></h1>
+    <p>{{ d.paciente }} · {{ d.data|date:"d/m/Y H:i" }} · {{ d.get_finalidade_display }}</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'farmacia:painel' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+    <a href="{% url 'farmacia:comprovante' d.pk %}" class="btn btn-light border"><i class="bi bi-printer"></i> Comprovante</a>
+    {% if pode_editar and not d.estornada %}
+      {% if pode_devolver %}<button class="btn btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#devolver"><i class="bi bi-arrow-return-left"></i> Registrar devolução</button>{% endif %}
+      {% if not devolucoes %}<button class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#estornar">Estornar</button>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+{% if d.estornada %}<div class="alert alert-secondary"><i class="bi bi-arrow-counterclockwise"></i> Estornada em {{ d.estornado_em|date:"d/m/Y H:i" }}: {{ d.estorno_motivo }}</div>{% endif %}
+{% if d.paciente.alergias %}<div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-octagon"></i> <strong>Alergias:</strong> {{ d.paciente.alergias }}</div>{% endif %}
+
+<div class="collapse mb-3" id="estornar"><form method="post" action="{% url 'farmacia:estornar' d.pk %}" class="card card-body">{% csrf_token %}
+  <p class="small mb-2">Use para lançamento feito por engano: os medicamentos voltam ao estoque nos mesmos lotes{% if d.lancamento %} e a cobrança pendente é cancelada{% endif %}. Se o paciente levou e trouxe de volta, use <strong>devolução</strong>.</p>
+  <div class="d-flex gap-2"><input name="motivo" class="form-control" placeholder="Motivo do estorno" required aria-label="Motivo do estorno"><button class="btn btn-danger text-nowrap">Estornar dispensação</button></div></form></div>
+
+<div class="collapse mb-3" id="devolver"><form method="post" action="{% url 'farmacia:devolver' d.pk %}" class="card card-body">{% csrf_token %}
+  <h2 class="h6">Devolução do paciente</h2>
+  <table class="table table-sm align-middle">
+    <thead><tr><th>Medicamento</th><th>Lote</th><th>Pode devolver</th><th style="width:140px">Devolvido agora</th></tr></thead>
+    <tbody>{% for i in itens %}{% if i.pode_devolver > 0 %}<tr><td>{{ i.produto.nome }}</td><td>{{ i.lote|default:"-" }}{% if i.validade and i.validade < hoje %} <span class="badge text-bg-danger">vencido</span>{% endif %}</td>
+      <td>{{ i.pode_devolver|floatformat:"-2" }} {{ i.produto.unidade }}</td>
+      <td><input name="dev_{{ i.pk }}" class="form-control form-control-sm" inputmode="decimal" aria-label="Quantidade devolvida de {{ i.produto.nome }}"></td></tr>{% endif %}{% endfor %}</tbody>
+  </table>
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label" for="destino">Destino</label><select name="destino" id="destino" class="form-select"><option value="estoque">Retorna ao estoque (mesmo lote)</option><option value="descarte">Descarte (não volta ao estoque)</option></select></div>
+    <div class="col-md-6"><label class="form-label" for="motivo-dev">Motivo</label><input name="motivo" id="motivo-dev" class="form-control" placeholder="Ex.: suspensão do tratamento, sobra, troca"></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Registrar</button></div>
+  </div>
+  <div class="form-text">Só volta ao estoque o que estiver lacrado e dentro da validade. Lote vencido deve ir para descarte.</div>
+</form></div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card"><div class="card-body">
+      <h2 class="h6"><i class="bi bi-info-circle"></i> Dados</h2>
+      <dl class="row small mb-0">
+        <dt class="col-5">Paciente</dt><dd class="col-7"><a href="{% url 'farmacia:paciente' d.paciente_id %}">{{ d.paciente }}</a>{% if d.paciente.cpf %}<br><span class="text-muted">CPF {{ d.paciente.cpf }}</span>{% endif %}</dd>
+        <dt class="col-5">Finalidade</dt><dd class="col-7">{{ d.get_finalidade_display }}</dd>
+        {% if d.prescricao %}<dt class="col-5">Receita</dt><dd class="col-7">{{ d.prescricao.get_tipo_display }} de {{ d.prescricao.data|date:"d/m/Y" }}{% if perm|pode:'documentos' %} · <a href="{% url 'documentos:imprimir' d.prescricao_id %}" target="_blank" rel="noopener">ver</a>{% endif %}</dd>{% endif %}
+        {% if d.receita_numero %}<dt class="col-5">Nº receita</dt><dd class="col-7">{{ d.receita_numero }}{% if d.receita_data %} · {{ d.receita_data|date:"d/m/Y" }}{% endif %}</dd>{% endif %}
+        <dt class="col-5">Prescritor</dt><dd class="col-7">{{ d.prescritor_txt|default:"-" }}</dd>
+        {% if d.finalidade == 'entrega' %}<dt class="col-5">Retirado por</dt><dd class="col-7">{{ d.quem_retirou }}{% if d.documento_retirada %}<br><span class="text-muted">{{ d.documento_retirada }}</span>{% endif %}</dd>{% endif %}
+        <dt class="col-5">Responsável</dt><dd class="col-7">{{ d.usuario|default:"-" }}</dd>
+        {% if d.valor_total %}<dt class="col-5">Valor</dt><dd class="col-7">R$ {{ d.valor_total|floatformat:2 }}{% if d.lancamento %} · <span class="badge text-bg-light border">{{ d.lancamento.get_status_display }}</span>{% else %} <span class="text-muted">(sem cobrança)</span>{% endif %}</dd>{% endif %}
+        {% if d.observacoes %}<dt class="col-5">Observações</dt><dd class="col-7">{{ d.observacoes|linebreaksbr }}</dd>{% endif %}
+      </dl>
+    </div></div>
+  </div>
+  <div class="col-lg-8">
+    <div class="card mb-3"><div class="table-responsive"><table class="table align-middle mb-0">
+      <thead><tr><th>Medicamento</th><th>Lote</th><th>Validade</th><th class="num">Qtd.</th><th class="num">Devolvido</th><th>Posologia</th>{% if d.valor_total %}<th class="num">Total</th>{% endif %}</tr></thead>
+      <tbody>{% for i in itens %}<tr>
+        <td class="fw-semibold">{{ i.produto.nome }}{% if i.controlado %} <span class="badge text-bg-danger">controlado</span>{% endif %}</td>
+        <td class="text-nowrap">{{ i.lote|default:"-" }}</td><td>{{ i.validade|date:"d/m/Y"|default:"-" }}</td>
+        <td class="num">{{ i.quantidade|floatformat:"-2" }} {{ i.produto.unidade }}</td>
+        <td class="num">{% if i.devolvido %}{{ i.devolvido|floatformat:"-2" }}{% else %}-{% endif %}</td>
+        <td class="small">{{ i.posologia|default:"-" }}</td>
+        {% if d.valor_total %}<td class="num">R$ {{ i.total|floatformat:2 }}</td>{% endif %}</tr>{% endfor %}</tbody>
+    </table></div></div>
+    {% if devolucoes %}
+    <div class="card"><div class="card-body">
+      <h2 class="h6"><i class="bi bi-arrow-return-left"></i> Devoluções</h2>
+      <table class="table table-sm mb-0"><thead><tr><th>Data</th><th>Medicamento</th><th class="num">Qtd.</th><th>Destino</th><th>Motivo</th><th>Responsável</th></tr></thead>
+      <tbody>{% for v in devolucoes %}<tr><td>{{ v.data|date:"d/m/Y" }}</td><td>{{ v.item.produto.nome }}</td><td class="num">{{ v.quantidade|floatformat:"-2" }}</td><td>{{ v.get_destino_display }}</td><td>{{ v.motivo|default:"-" }}</td><td>{{ v.usuario|default:"-" }}</td></tr>{% endfor %}</tbody></table>
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

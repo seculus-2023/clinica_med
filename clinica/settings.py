@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'senhas',
     'ouvidoria',
     'locacao',
+    'farmacia',
     'painel',
 ]
 

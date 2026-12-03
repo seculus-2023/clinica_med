@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block titulo %}Farmácia{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-capsule"></i>Farmácia</h1><p>Entrada e saída de medicamentos por paciente, com lote, validade e controle de controlados.</p></div>
+  {% if pode_editar %}<div class="d-flex gap-2">
+    <a href="{% url 'farmacia:entrada' %}" class="btn btn-light border"><i class="bi bi-box-arrow-in-down"></i> Entrada</a>
+    <a href="{% url 'farmacia:dispensar' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Dispensar</a>
+  </div>{% endif %}
+</div>
+{% include "farmacia/_abas.html" with aba_f="painel" %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-blue"><i class="bi bi-calendar-day"></i></div><div><div class="v">{{ k.hoje }}</div><div class="l">Dispensações hoje</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-teal"><i class="bi bi-people"></i></div><div><div class="v">{{ k.pacientes_mes }}</div><div class="l">Pacientes atendidos no mês</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-violet"><i class="bi bi-capsule-pill"></i></div><div><div class="v">{{ k.unidades_mes|floatformat:"-2" }}</div><div class="l">Unidades dispensadas no mês</div></div></div></div>
+  <div class="col-6 col-lg"><a href="{% url 'farmacia:estoque' %}?situacao=baixo" class="text-decoration-none"><div class="card kpi"><div class="ic ic-red"><i class="bi bi-exclamation-triangle"></i></div><div><div class="v">{{ k.abaixo }}</div><div class="l">Abaixo do mínimo</div></div></div></a></div>
+  <div class="col-6 col-lg"><a href="{% url 'farmacia:estoque' %}?situacao=vencendo" class="text-decoration-none"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-hourglass-split"></i></div><div><div class="v">{{ k.vencendo }}</div><div class="l">Lotes vencidos ou vencendo (30 dias)</div></div></div></a></div>
+</div>
+
+{% if receitas %}
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6"><i class="bi bi-file-earmark-medical"></i> Receitas dos últimos 30 dias aguardando dispensação</h2>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Data</th><th>Paciente</th><th>Prescritor</th><th>Tipo</th><th></th></tr></thead>
+    <tbody>{% for r in receitas %}<tr>
+      <td class="text-nowrap">{{ r.data|date:"d/m/Y H:i" }}</td><td><a href="{% url 'farmacia:paciente' r.paciente_id %}">{{ r.paciente }}</a></td><td>{{ r.medico }}</td>
+      <td>{% if r.tipo == 'receita_especial' %}<span class="badge text-bg-danger">Controle especial</span>{% else %}Receita{% endif %}</td>
+      <td class="text-end">{% if pode_editar %}<a href="{% url 'farmacia:dispensar' %}?receita={{ r.pk }}" class="btn btn-sm btn-primary"><i class="bi bi-box-arrow-up-right"></i> Dispensar</a>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div></div>
+{% endif %}
+
+<form class="d-flex flex-wrap gap-2 mb-3">
+  <input name="q" value="{{ f.q }}" class="form-control" style="max-width: 260px" placeholder="Paciente, CPF ou nº" aria-label="Buscar">
+  <select name="finalidade" class="form-select" style="max-width: 280px" onchange="this.form.submit()" aria-label="Finalidade"><option value="">Todas as finalidades</option>{% for v, n in finalidades %}<option value="{{ v }}" {% if f.finalidade == v %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+  <select name="status" class="form-select" style="max-width: 180px" onchange="this.form.submit()" aria-label="Situação"><option value="">Todas</option>{% for v, n in status %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+  <input type="date" name="inicio" value="{{ f.inicio }}" class="form-control" style="max-width: 170px" aria-label="De">
+  <input type="date" name="fim" value="{{ f.fim }}" class="form-control" style="max-width: 170px" aria-label="Até">
+  <button class="btn btn-light border"><i class="bi bi-search"></i> Filtrar</button>
+</form>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle">
+  <thead><tr><th>Nº</th><th>Data</th><th>Paciente</th><th>Finalidade</th><th>Itens</th><th>Prescritor</th><th>Responsável</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for d in dispensacoes %}<tr {% if d.estornada %}class="text-muted"{% endif %}>
+    <td class="fw-semibold">{{ d.numero }}</td>
+    <td class="text-nowrap">{{ d.data|date:"d/m/Y H:i" }}</td>
+    <td><a href="{% url 'farmacia:paciente' d.paciente_id %}">{{ d.paciente }}</a></td>
+    <td>{% if d.finalidade == 'administracao' %}<i class="bi bi-hospital"></i> Na clínica{% else %}<i class="bi bi-bag"></i> Entrega{% endif %}</td>
+    <td>{{ d.n_itens }}</td>
+    <td>{{ d.prescritor_txt|default:"-"|truncatechars:40 }}</td>
+    <td>{{ d.usuario|default:"-" }}</td>
+    <td><span class="badge text-bg-{% if d.estornada %}secondary{% else %}success{% endif %}">{{ d.get_status_display }}</span></td>
+    <td class="text-end"><a href="{% url 'farmacia:detalhe' d.pk %}" class="btn btn-sm btn-primary">Abrir</a></td></tr>
+  {% empty %}<tr><td colspan="9"><div class="vazio"><i class="bi bi-capsule"></i>Nenhuma dispensação encontrada.</div></td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

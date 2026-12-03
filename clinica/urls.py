@@ -27,6 +27,7 @@ urlpatterns = [
     path('senhas/', include('senhas.urls')),
     path('ouvidoria/', include('ouvidoria.urls')),
     path('locacao/', include('locacao.urls')),
+    path('farmacia/', include('farmacia.urls')),
 ]
 
 if settings.DEBUG:
