@@ -20,6 +20,9 @@ class Dispensacao(ClinicaModel):
     data = models.DateTimeField('Data/hora', default=timezone.now)
     prescricao = models.ForeignKey('documentos.Documento', on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='dispensacoes', verbose_name='Receita do sistema')
+    prescricao_internacao = models.ForeignKey('internacao.Prescricao', on_delete=models.SET_NULL, null=True,
+                                              blank=True, related_name='dispensacoes',
+                                              verbose_name='Prescrição de internação')
     medico = models.ForeignKey(Medico, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
                                verbose_name='Prescritor (da clínica)')
     prescritor_externo = models.CharField('Prescritor (receita externa)', max_length=150, blank=True)
@@ -86,6 +89,8 @@ class ItemDispensacao(models.Model):
     controlado = models.BooleanField(default=False)
     devolvido = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     item_prescricao = models.ForeignKey('documentos.ItemPrescricao', on_delete=models.SET_NULL, null=True,
+                                        blank=True, related_name='dispensacoes')
+    item_internacao = models.ForeignKey('internacao.ItemPrescrito', on_delete=models.SET_NULL, null=True,
                                         blank=True, related_name='dispensacoes')
     movimento = models.OneToOneField('estoque.MovimentoEstoque', on_delete=models.SET_NULL, null=True, blank=True,
                                      related_name='item_dispensacao')

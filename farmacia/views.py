@@ -2,6 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
@@ -68,8 +69,10 @@ def painel(request):
         qs = qs.filter(data__date__gte=parse_date(f['inicio']))
     if parse_date(f['fim']):
         qs = qs.filter(data__date__lte=parse_date(f['fim']))
+    from .internacao import prescricoes_ativas
+    internacao_abertas = sum(1 for x in prescricoes_ativas(c) if x['situacao'] in ('pendente', 'parcial'))
     return render(request, 'farmacia/painel.html', {
-        'k': k, 'f': f, 'dispensacoes': qs[:200], 'receitas': services.receitas_pendentes(c)[:15],
+        'internacao_abertas': internacao_abertas, 'k': k, 'f': f, 'dispensacoes': qs[:200], 'receitas': services.receitas_pendentes(c)[:15],
         'finalidades': Dispensacao.FINALIDADES, 'status': Dispensacao.STATUS, 'pode_editar': _pode_editar(request)})
 
 
@@ -341,3 +344,56 @@ def controlados(request):
         'livro': services.livro_controlados(request.clinica, ini, fim), 'inicio': ini, 'fim': fim,
         'mes': f'{ini:%Y-%m}'})
 
+
+
+# ------------------------------------------------------------------ internação
+@acesso('farmacia')
+def internacao_lista(request):
+    from . import internacao as fi
+    lista = fi.prescricoes_ativas(request.clinica)
+    situacao = request.GET.get('situacao', 'abertas')
+    if situacao == 'abertas':
+        lista = [x for x in lista if x['situacao'] in ('pendente', 'parcial')]
+    return render(request, 'farmacia/internacao.html', {
+        'lista': lista, 'situacao': situacao, 'pode_editar': _pode_editar(request)})
+
+
+@acesso('farmacia')
+def internacao_dispensar(request, pk):
+    from internacao.models import Prescricao
+    from . import internacao as fi
+    c = request.clinica
+    p = get_object_or_404(Prescricao.objects.select_related('internacao__paciente', 'internacao__leito__unidade',
+                                                            'medico'), clinica=c, pk=pk)
+    produtos = list(services.produtos_farmacia(c).order_by('nome'))
+    lotes = services.saldos_por_lote(c, produtos)
+    por_id = {x.pk: x for x in produtos}
+    for x in produtos:
+        disponiveis = [g for g in lotes.get(x.pk, []) if not g['vencido']]
+        x.disponivel = sum((g['saldo'] for g in disponiveis), Decimal('0'))
+        x.validade_proxima = next((g['validade'] for g in disponiveis if g['validade']), None)
+    linhas = fi.linhas(p)
+    if request.method == 'POST':
+        if not _pode_editar(request):
+            raise PermissionDenied
+        escolhas = []
+        for ln in linhas:
+            it = ln['item']
+            pid = request.POST.get(f'produto_{it.pk}', '')
+            ln['produto'] = por_id.get(int(pid)) if pid.isdigit() else None
+            ln['quantidade'] = decimal_br(request.POST.get(f'quantidade_{it.pk}', '')) or Decimal('0')
+            ln['marcado'] = bool(request.POST.get(f'dispensar_{it.pk}'))
+            if ln['marcado']:
+                escolhas.append({'item': it, 'produto': ln['produto'], 'quantidade': ln['quantidade'], 'lote': None})
+        try:
+            disp = fi.dispensar_prescricao(p, request.user, escolhas, request.POST.get('observacoes', ''))
+        except ErroFarmacia as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, f'Dispensação nº {disp.numero} registrada para {p.internacao.paciente} '
+                                      f'(leito {p.internacao.leito}) e estoque baixado.')
+            return redirect('farmacia:detalhe', disp.pk)
+    anteriores = p.dispensacoes.filter(status='concluida').prefetch_related('itens__produto')
+    return render(request, 'farmacia/internacao_dispensar.html', {
+        'p': p, 'i': p.internacao, 'linhas': linhas, 'produtos': produtos, 'anteriores': anteriores,
+        'pode_editar': _pode_editar(request) and p.status == 'ativa' and p.internacao.ativa})

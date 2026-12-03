@@ -40,6 +40,7 @@
         <div class="nome-item fw-semibold">{{ it.nome }}</div>
         <div class="small">{{ it.get_tipo_display }} · {{ it.resumo }}</div>
         {% if it.observacao %}<div class="small text-muted">{{ it.observacao }}</div>{% endif %}
+        {% if it.tipo == 'medicamento' or it.tipo == 'solucao' %}<div class="small">{% if ln.dispensado %}<span class="text-success"><i class="bi bi-box-seam"></i> Farmácia: {{ ln.dispensado|floatformat:"-2" }} dispensado(s)</span>{% elif not it.suspenso %}<span class="text-warning"><i class="bi bi-hourglass-split"></i> Aguardando a farmácia</span>{% endif %}</div>{% endif %}
         {% if it.suspenso %}<div class="small text-danger">Suspenso em {{ it.suspenso_em|date:"d/m H:i" }} por {{ it.suspenso_por|default:"-" }}: {{ it.motivo_suspensao }}</div>{% endif %}
         {% if it.prescricao.status == 'substituida' %}<div class="small text-muted">Prescrição de {{ it.prescricao.inicio|date:"d/m H:i" }} (substituída)</div>{% endif %}
         <div class="d-flex flex-wrap gap-2 mt-1">

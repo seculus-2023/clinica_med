@@ -159,18 +159,19 @@ def dispensar(clinica, usuario, paciente, itens, cobrar=False, **dados):
 
         controlado = any(eh_controlado(p) for p, _, _ in planos)
         if controlado:
-            if not (dados.get('prescricao') or dados.get('receita_numero')):
+            if not (dados.get('prescricao') or dados.get('prescricao_internacao') or dados.get('receita_numero')):
                 raise ErroFarmacia('Medicamento controlado: vincule a receita do sistema ou informe o nº da receita/'
                                    'notificação retida.')
-            if not (dados.get('prescricao') or dados.get('medico') or dados.get('prescritor_externo')):
+            if not (dados.get('prescricao') or dados.get('prescricao_internacao') or dados.get('medico')
+                    or dados.get('prescritor_externo')):
                 raise ErroFarmacia('Medicamento controlado: informe o prescritor.')
             if finalidade == 'entrega' and not (dados.get('retirado_documento') or paciente.cpf or paciente.rg):
                 raise ErroFarmacia('Medicamento controlado: informe o documento (RG/CPF) de quem retirou.')
 
-        prescricao = dados.get('prescricao')
-        if prescricao and not dados.get('medico'):
-            dados['medico'] = prescricao.medico
-        campos = {k: dados.get(k) for k in ('prescricao', 'medico', 'prescritor_externo', 'prescritor_registro',
+        for chave in ('prescricao', 'prescricao_internacao'):
+            if dados.get(chave) and not dados.get('medico'):
+                dados['medico'] = dados[chave].medico
+        campos = {k: dados.get(k) for k in ('prescricao', 'prescricao_internacao', 'medico', 'prescritor_externo', 'prescritor_registro',
                                             'receita_numero', 'receita_data', 'retirado_por', 'retirado_documento',
                                             'observacoes', 'data') if dados.get(k) not in (None, '')}
         disp = Dispensacao.objects.create(clinica=clinica, numero=proximo_numero(clinica), paciente=paciente,
@@ -187,7 +188,8 @@ def dispensar(clinica, usuario, paciente, itens, cobrar=False, **dados):
                 item = ItemDispensacao.objects.create(
                     dispensacao=disp, produto=prod, lote=g['lote'], validade=g['validade'], quantidade=q,
                     posologia=(it.get('posologia') or '')[:300], valor_unitario=it.get('valor_unitario') or ZERO,
-                    controlado=eh_controlado(prod), item_prescricao=it.get('item_prescricao'), movimento=mov)
+                    controlado=eh_controlado(prod), item_prescricao=it.get('item_prescricao'),
+                    item_internacao=it.get('item_internacao'), movimento=mov)
                 total += item.total
         disp.valor_total = total
         if cobrar and total > 0:

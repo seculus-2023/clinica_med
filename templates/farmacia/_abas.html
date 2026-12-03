@@ -1,5 +1,6 @@
 <ul class="nav nav-pills mb-3 flex-wrap">
   <li class="nav-item"><a class="nav-link {% if aba_f == 'painel' %}active{% endif %}" href="{% url 'farmacia:painel' %}"><i class="bi bi-capsule"></i> Dispensações</a></li>
+  <li class="nav-item"><a class="nav-link {% if aba_f == 'internacao' %}active{% endif %}" href="{% url 'farmacia:internacao' %}"><i class="bi bi-hospital"></i> Internação</a></li>
   <li class="nav-item"><a class="nav-link {% if aba_f == 'estoque' %}active{% endif %}" href="{% url 'farmacia:estoque' %}"><i class="bi bi-boxes"></i> Estoque por lote</a></li>
   <li class="nav-item"><a class="nav-link {% if aba_f == 'entrada' %}active{% endif %}" href="{% url 'farmacia:entrada' %}"><i class="bi bi-box-arrow-in-down"></i> Entradas</a></li>
   <li class="nav-item"><a class="nav-link {% if aba_f == 'movimentacao' %}active{% endif %}" href="{% url 'farmacia:movimentacao' %}"><i class="bi bi-arrow-left-right"></i> Movimentação por paciente</a></li>

@@ -45,6 +45,7 @@
       <dl class="row small mb-0">
         <dt class="col-5">Paciente</dt><dd class="col-7"><a href="{% url 'farmacia:paciente' d.paciente_id %}">{{ d.paciente }}</a>{% if d.paciente.cpf %}<br><span class="text-muted">CPF {{ d.paciente.cpf }}</span>{% endif %}</dd>
         <dt class="col-5">Finalidade</dt><dd class="col-7">{{ d.get_finalidade_display }}</dd>
+        {% if d.prescricao_internacao %}<dt class="col-5">Prescrição de internação</dt><dd class="col-7">{{ d.prescricao_internacao.inicio|date:"d/m H:i" }} a {{ d.prescricao_internacao.fim|date:"d/m H:i" }} · <a href="{% url 'farmacia:internacao_dispensar' d.prescricao_internacao_id %}">abrir</a></dd>{% endif %}
         {% if d.prescricao %}<dt class="col-5">Receita</dt><dd class="col-7">{{ d.prescricao.get_tipo_display }} de {{ d.prescricao.data|date:"d/m/Y" }}{% if perm|pode:'documentos' %} · <a href="{% url 'documentos:imprimir' d.prescricao_id %}" target="_blank" rel="noopener">ver</a>{% endif %}</dd>{% endif %}
         {% if d.receita_numero %}<dt class="col-5">Nº receita</dt><dd class="col-7">{{ d.receita_numero }}{% if d.receita_data %} · {{ d.receita_data|date:"d/m/Y" }}{% endif %}</dd>{% endif %}
         <dt class="col-5">Prescritor</dt><dd class="col-7">{{ d.prescritor_txt|default:"-" }}</dd>

@@ -368,7 +368,9 @@ def checagem(request, pk):
                       ~Q(prescricao__encerrada_em__lte=ini)))
              .select_related('prescricao__medico', 'medicamento', 'suspenso_por')
              .order_by('prescricao__inicio', 'ordem', 'id'))
-    linhas = [{'item': it, 'doses': por_item.get(it.pk, [])} for it in itens]
+    from farmacia.internacao import _dispensado_por_item
+    dispensado = _dispensado_por_item(list(itens))
+    linhas = [{'item': it, 'doses': por_item.get(it.pk, []), 'dispensado': dispensado.get(it.pk)} for it in itens]
     agora = timezone.now()
     from . import prescricao as rx
     return render(request, 'internacao/checagem.html', {

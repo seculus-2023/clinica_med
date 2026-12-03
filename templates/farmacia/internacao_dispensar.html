@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}Dispensar prescrição - {{ i.paciente.nome }}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-capsule"></i>Dispensar prescrição</h1>
+    <p>{{ i.paciente.nome }} · leito {{ i.leito }} · prescrição de {{ p.medico }}, válida de {{ p.inicio|date:"d/m H:i" }} a {{ p.fim|date:"d/m H:i" }}
+      {% if p.status != 'ativa' %}<span class="badge text-bg-secondary">{{ p.get_status_display }}</span>{% endif %}</p></div>
+  <a href="{% url 'farmacia:internacao' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+{% if i.paciente.alergias %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-octagon"></i> <b>Alergias:</b> {{ i.paciente.alergias }}</div>{% endif %}
+{% if p.observacoes %}<div class="alert alert-light border py-2 small"><b>Orientações da prescrição:</b> {{ p.observacoes }}</div>{% endif %}
+<form method="post" class="card mb-3">{% csrf_token %}
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th style="width: 2rem"></th><th>Item prescrito</th><th>Horários pendentes</th><th>Já dispensado</th><th>Administrado</th><th style="min-width: 260px">Produto do estoque</th><th style="width: 120px">Quantidade</th></tr></thead>
+    <tbody>{% for ln in linhas %}{% with it=ln.item %}<tr>
+      <td><input type="checkbox" class="form-check-input" name="dispensar_{{ it.pk }}" {% if ln.marcado %}checked{% endif %} {% if not pode_editar %}disabled{% endif %} aria-label="Dispensar {{ it.nome }}"></td>
+      <td><div class="fw-semibold">{{ it.nome }}{% if it.medicamento.controlado %} <span class="badge text-bg-danger"><i class="bi bi-shield-lock"></i> Controle especial</span>{% endif %}</div><div class="small text-muted">{{ it.resumo }}{% if it.observacao %} · {{ it.observacao }}{% endif %}</div></td>
+      <td>{% if it.frequencia == 'sn' %}<span class="small">SN</span>{% else %}{{ ln.pendentes }}{% endif %}</td>
+      <td>{{ ln.dispensado|floatformat:"-2" }}</td>
+      <td>{{ ln.administradas }}</td>
+      <td><select name="produto_{{ it.pk }}" class="form-select form-select-sm" {% if not pode_editar %}disabled{% endif %} aria-label="Produto">
+          <option value="">Escolha o produto...</option>
+          {% for pr in produtos %}<option value="{{ pr.pk }}" {% if ln.produto and ln.produto.pk == pr.pk %}selected{% endif %}>{{ pr.nome }} — disp. {{ pr.disponivel|floatformat:"-2" }} {{ pr.unidade }}{% if pr.validade_proxima %} · val. {{ pr.validade_proxima|date:"m/Y" }}{% endif %}</option>{% endfor %}
+        </select>
+        {% if not ln.produto and it.medicamento %}<div class="form-text text-warning">Nenhum produto do estoque vinculado a este medicamento.</div>{% endif %}</td>
+      <td><input name="quantidade_{{ it.pk }}" class="form-control form-control-sm" inputmode="decimal" value="{{ ln.quantidade|floatformat:'-2' }}" {% if not pode_editar %}disabled{% endif %} aria-label="Quantidade"></td>
+    </tr>{% endwith %}{% empty %}
+      <tr><td colspan="7"><div class="vazio">Esta prescrição não tem medicamentos ou soluções a dispensar.</div></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% if pode_editar and linhas %}
+  <div class="card-footer bg-transparent">
+    <div class="row g-2 align-items-end">
+      <div class="col-md"><label class="form-label small mb-0" for="observacoes">Observação</label><input id="observacoes" name="observacoes" class="form-control form-control-sm" placeholder="Opcional"></div>
+      <div class="col-md-auto"><button class="btn btn-primary"><i class="bi bi-box-arrow-up-right"></i> Dispensar marcados</button></div>
+    </div>
+    <div class="form-text">A quantidade sugerida é o número de horários pendentes até o fim da validade (1 unidade por dose); ajuste conforme a apresentação. Os lotes saem por validade (FEFO), sem vencidos.</div>
+  </div>
+  {% endif %}
+</form>
+{% if anteriores %}
+<div class="card"><div class="card-body">
+  <h2 class="h6">Dispensações desta prescrição</h2>
+  <ul class="list-unstyled small mb-0">{% for d in anteriores %}<li class="mb-1"><a href="{% url 'farmacia:detalhe' d.pk %}">Nº {{ d.numero }}</a> · {{ d.data|date:"d/m H:i" }} · {{ d.usuario|default:"-" }} —
+    {% for x in d.itens.all %}{{ x.quantidade|floatformat:"-2" }} {{ x.produto.unidade }} {{ x.produto.nome }}{% if x.lote %} (lote {{ x.lote }}){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</li>{% endfor %}</ul>
+</div></div>
+{% endif %}
+{% endblock %}
