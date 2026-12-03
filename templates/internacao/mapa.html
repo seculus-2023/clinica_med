@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block titulo %}Mapa de leitos{% endblock %}
+{% block head %}<style>
+.leitos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .75rem; }
+.leito { border: 1px solid #e2e8f0; border-left: 5px solid var(--cor); border-radius: .6rem; padding: .6rem .7rem; background: #fff; display: flex; flex-direction: column; gap: .25rem; min-height: 118px; }
+.leito .cod { font-weight: 700; font-size: 1.05rem; }
+.leito .st { font-size: .72rem; font-weight: 600; color: var(--cor); text-transform: uppercase; letter-spacing: .02em; }
+.leito .pac { font-weight: 600; line-height: 1.2; }
+.leito .acoes { margin-top: auto; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.leito details summary { cursor: pointer; font-size: .8rem; color: #64748b; list-style: none; }
+.leito details[open] { width: 100%; }
+.s-livre { --cor: #16a34a; } .s-ocupado { --cor: #dc2626; } .s-reservado { --cor: #7c3aed; }
+.s-higienizacao { --cor: #d97706; } .s-manutencao { --cor: #64748b; } .s-bloqueado { --cor: #334155; }
+.s-ocupado { background: #fff7f7; } .s-livre { background: #f6fef9; }
+.legenda span { display: inline-flex; align-items: center; gap: .3rem; margin-right: .9rem; font-size: .85rem; }
+.legenda i { width: .8rem; height: .8rem; border-radius: 3px; background: var(--cor); display: inline-block; }
+</style>{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-hospital"></i>Internação</h1><p>Mapa de leitos em tempo real: admissão, transferência, alta e higienização.</p></div>
+  {% if pode_editar %}<div class="d-flex gap-2">
+    <a href="{% url 'internacao:unidade_list' %}" class="btn btn-light border"><i class="bi bi-building"></i> Unidades e leitos</a>
+    <a href="{% url 'internacao:internar' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Internar paciente</a>
+  </div>{% endif %}
+</div>
+{% include "internacao/_abas.html" with aba_i="mapa" %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-red"><i class="bi bi-person-fill"></i></div><div><div class="v">{{ k.ocupado }}<small class="text-muted fs-6">/{{ k.operacionais }}</small></div><div class="l">Leitos ocupados</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-blue"><i class="bi bi-percent"></i></div><div><div class="v">{{ k.ocupacao|floatformat:"-1" }}%</div><div class="l">Ocupação agora</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-green"><i class="bi bi-check2-circle"></i></div><div><div class="v">{{ k.livre }}</div><div class="l">Livres{% if k.reservado %} (+{{ k.reservado }} reservados){% endif %}</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-stars"></i></div><div><div class="v">{{ k.higienizacao }}</div><div class="l">Em higienização</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-teal"><i class="bi bi-arrow-left-right"></i></div><div><div class="v">{{ k.admissoes_hoje }} / {{ k.altas_hoje }}</div><div class="l">Admissões / saídas hoje</div></div></div></div>
+  <div class="col-6 col-lg"><a href="{% url 'internacao:internados' %}" class="text-decoration-none"><div class="card kpi"><div class="ic ic-violet"><i class="bi bi-calendar-check"></i></div><div><div class="v">{{ k.previsao_hoje }}</div><div class="l">Previsão de alta até hoje</div></div></div></a></div>
+</div>
+<div class="legenda mb-3">{% for s, n in status %}<span class="s-{{ s }}"><i></i>{{ n }}</span>{% endfor %}</div>
+
+{% for u in unidades %}
+<div class="card mb-3" id="u{{ u.unidade.pk }}"><div class="card-body">
+  <div class="d-flex flex-wrap justify-content-between align-items-baseline mb-2 gap-2">
+    <h2 class="h6 mb-0"><i class="bi bi-building"></i> {{ u.unidade.nome }} <span class="text-muted fw-normal small">{{ u.unidade.get_tipo_display }}{% if u.unidade.localizacao %} · {{ u.unidade.localizacao }}{% endif %}</span></h2>
+    <span class="small text-muted">{{ u.resumo.ocupado }} ocupado(s) de {{ u.resumo.operacionais }} · {{ u.resumo.ocupacao|floatformat:"-1" }}%</span>
+  </div>
+  <div class="leitos">
+  {% for lt in u.leitos %}
+    <div class="leito s-{{ lt.status }}">
+      <div class="d-flex justify-content-between align-items-start"><span class="cod">{{ lt.codigo }}</span><span class="st">{{ lt.get_status_display }}</span></div>
+      <div class="small text-muted">{{ lt.get_acomodacao_display }}{% if lt.sexo %} · {{ lt.get_sexo_display }}{% endif %}</div>
+      {% if lt.atual %}
+        <a href="{% url 'internacao:detalhe' lt.atual.pk %}" class="pac text-decoration-none">{{ lt.atual.paciente.nome }}</a>
+        <div class="small text-muted">{% if lt.atual.paciente.idade is not None %}{{ lt.atual.paciente.idade }} anos · {% endif %}{{ lt.atual.dias }}º dia · {{ lt.atual.medico.nome }}</div>
+        <div class="small">{% if lt.atual.paciente.alergias %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> alergias</span> {% endif %}{% if lt.atual.alerta_autorizacao %}<span class="badge text-bg-warning">diárias autorizadas</span> {% endif %}{% if lt.atual.alerta_previsao %}<span class="badge text-bg-secondary">previsão de alta vencida</span>{% endif %}</div>
+      {% elif lt.status == 'reservado' %}
+        <div class="small">Reservado para <b>{{ lt.reservado_para|default:"-" }}</b></div>
+      {% elif lt.status_motivo and lt.status != 'livre' %}
+        <div class="small text-muted">{{ lt.status_motivo|truncatechars:60 }} · desde {{ lt.status_desde|date:"d/m H:i" }}</div>
+      {% endif %}
+      {% if pode_editar %}<div class="acoes">
+        {% if lt.status == 'livre' or lt.status == 'reservado' %}
+          <a href="{% url 'internacao:internar' %}?leito={{ lt.pk }}" class="btn btn-sm btn-primary py-0">Internar</a>
+        {% endif %}
+        {% if lt.status in 'higienizacao manutencao bloqueado reservado' %}
+          <form method="post" action="{% url 'internacao:leito_situacao' lt.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="liberar">
+            <button class="btn btn-sm btn-light border py-0">{% if lt.status == 'reservado' %}Cancelar reserva{% else %}Liberar{% endif %}</button></form>
+        {% endif %}
+        {% if lt.status == 'livre' %}
+        <details><summary><i class="bi bi-three-dots"></i> Reservar / bloquear</summary>
+          <form method="post" action="{% url 'internacao:leito_situacao' lt.pk %}" class="mt-2">{% csrf_token %}<input type="hidden" name="acao" value="reservar">
+            <div class="autocomplete position-relative mb-1" data-autocomplete="{% url 'cadastros:api_pacientes' %}" data-modo="id">
+              <input type="hidden" name="paciente" data-ac-valor><input type="text" class="form-control form-control-sm" placeholder="Paciente da reserva" autocomplete="off" data-ac-texto>
+            </div>
+            <button class="btn btn-sm btn-outline-primary w-100 py-0">Reservar</button></form>
+          <form method="post" action="{% url 'internacao:leito_situacao' lt.pk %}" class="mt-2">{% csrf_token %}<input type="hidden" name="acao" value="bloquear">
+            <select name="status" class="form-select form-select-sm mb-1" aria-label="Situação"><option value="manutencao">Em manutenção</option><option value="bloqueado">Bloqueado</option></select>
+            <input name="motivo" class="form-control form-control-sm mb-1" placeholder="Motivo" required>
+            <button class="btn btn-sm btn-outline-secondary w-100 py-0">Tornar indisponível</button></form>
+        </details>
+        {% endif %}
+      </div>{% endif %}
+    </div>
+  {% empty %}<div class="text-muted small">Nenhum leito ativo nesta unidade.</div>{% endfor %}
+  </div>
+</div></div>
+{% empty %}
+<div class="card"><div class="card-body vazio"><i class="bi bi-hospital fs-1 d-block mb-2"></i>Nenhuma unidade de internação cadastrada.
+  {% if pode_editar %}<div class="mt-2"><a href="{% url 'internacao:unidade_novo' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Cadastrar unidade e leitos</a></div>{% endif %}</div></div>
+{% endfor %}
+{% endblock %}

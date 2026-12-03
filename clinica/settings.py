@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     'locacao',
     'farmacia',
     'consultorio',
+    'internacao',
     'painel',
 ]
 

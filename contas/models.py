@@ -9,6 +9,7 @@ MODULOS = [
     ('dashboard', 'Dashboard'),
     ('agenda', 'Agenda'),
     ('consultorio', 'Consultório médico (atendimento)'),
+    ('internacao', 'Internação e leitos'),
     ('cadastros', 'Cadastros'),
     ('sessoes', 'Pacotes de sessões'),
     ('estoque', 'Estoque'),

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block titulo %}Internação nº {{ i.numero }}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-hospital"></i>{{ i.paciente.nome }}</h1>
+    <p>Internação nº {{ i.numero }} ·
+      {% if i.ativa %}<span class="badge text-bg-danger">Internado</span> leito <b>{{ i.leito }}</b> · {{ i.dias }}º dia
+      {% else %}<span class="badge text-bg-{% if i.obito %}dark{% else %}secondary{% endif %}">{{ i.get_tipo_saida_display }}</span> em {{ i.data_saida|date:"d/m/Y H:i" }} · {{ i.dias }} dia(s){% endif %}</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'internacao:mapa' %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Mapa</a>
+    {% if pode_prontuario %}<a href="{% url 'prontuario:paciente' i.paciente_id %}" class="btn btn-light border"><i class="bi bi-journal-medical"></i> Prontuário</a>{% endif %}
+    <a href="{% url 'internacao:imprimir' i.pk %}" target="_blank" class="btn btn-light border"><i class="bi bi-printer"></i> Imprimir</a>
+    {% if pode_editar %}<a href="{% url 'internacao:editar' i.pk %}" class="btn btn-light border"><i class="bi bi-pencil"></i> Editar dados</a>{% endif %}
+  </div>
+</div>
+{% if i.alerta_autorizacao %}<div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> Diárias autorizadas pelo convênio ({{ i.dias_autorizados }}) atingidas: solicite a prorrogação.</div>{% endif %}
+{% if i.alerta_previsao %}<div class="alert alert-secondary py-2"><i class="bi bi-calendar-x"></i> Previsão de alta ({{ i.previsao_alta|date:"d/m/Y" }}) vencida.</div>{% endif %}
+{% if i.paciente.alergias %}<div class="alert alert-danger py-2"><i class="bi bi-exclamation-octagon"></i> <b>Alergias:</b> {{ i.paciente.alergias }}</div>{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Dados da internação</h2>
+      <dl class="row mb-0 small">
+        <dt class="col-sm-4">Paciente</dt><dd class="col-sm-8">{{ i.paciente.nome }}{% if i.paciente.idade is not None %}, {{ i.paciente.idade }} anos{% endif %}{% if i.paciente.cpf %} · CPF {{ i.paciente.cpf }}{% endif %}</dd>
+        <dt class="col-sm-4">Médico responsável</dt><dd class="col-sm-8">{{ i.medico }}{% if i.medico.registro_completo %} · {{ i.medico.registro_completo }}{% endif %}</dd>
+        <dt class="col-sm-4">Admissão</dt><dd class="col-sm-8">{{ i.data_admissao|date:"d/m/Y H:i" }} · {{ i.get_carater_display }} · {{ i.get_tipo_display }} · origem: {{ i.get_origem_display|lower }}</dd>
+        <dt class="col-sm-4">CID principal</dt><dd class="col-sm-8">{{ i.cid|default:"-" }}</dd>
+        <dt class="col-sm-4">Motivo</dt><dd class="col-sm-8" style="white-space: pre-line">{{ i.motivo }}</dd>
+        <dt class="col-sm-4">Convênio</dt><dd class="col-sm-8">{% if i.operadora %}{{ i.operadora }}{% if i.plano %} · {{ i.plano }}{% endif %}{% if i.carteirinha %} · cart. {{ i.carteirinha }}{% endif %}{% else %}Particular / SUS{% endif %}</dd>
+        {% if i.senha_autorizacao or i.dias_autorizados %}<dt class="col-sm-4">Autorização</dt><dd class="col-sm-8">{% if i.senha_autorizacao %}senha {{ i.senha_autorizacao }}{% endif %}{% if i.dias_autorizados %} · {{ i.dias_autorizados }} diária(s){% endif %}</dd>{% endif %}
+        <dt class="col-sm-4">Previsão de alta</dt><dd class="col-sm-8">{{ i.previsao_alta|date:"d/m/Y"|default:"-" }}</dd>
+        {% if i.acompanhante %}<dt class="col-sm-4">Acompanhante</dt><dd class="col-sm-8">{{ i.acompanhante }}{% if i.acompanhante_documento %} · {{ i.acompanhante_documento }}{% endif %}</dd>{% endif %}
+        {% if i.observacoes %}<dt class="col-sm-4">Observações</dt><dd class="col-sm-8" style="white-space: pre-line">{{ i.observacoes }}</dd>{% endif %}
+        <dt class="col-sm-4">Registrado por</dt><dd class="col-sm-8">{{ i.criado_por|default:"-" }} em {{ i.criado_em|date:"d/m/Y H:i" }}</dd>
+      </dl>
+    </div></div>
+    {% if not i.ativa %}
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Saída</h2>
+      <dl class="row mb-0 small">
+        <dt class="col-sm-4">Tipo</dt><dd class="col-sm-8">{{ i.get_tipo_saida_display }}{% if i.destino_transferencia %} · {{ i.destino_transferencia }}{% endif %}</dd>
+        <dt class="col-sm-4">Data/hora</dt><dd class="col-sm-8">{{ i.data_saida|date:"d/m/Y H:i" }}</dd>
+        <dt class="col-sm-4">CID de saída</dt><dd class="col-sm-8">{{ i.cid_saida|default:"-" }}</dd>
+        <dt class="col-sm-4">Resumo</dt><dd class="col-sm-8" style="white-space: pre-line">{{ i.resumo_saida|default:"-" }}</dd>
+      </dl>
+    </div></div>
+    {% endif %}
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Movimentação de leitos</h2>
+      <div class="table-responsive"><table class="table table-sm mb-0">
+        <thead><tr><th>Data</th><th>Movimento</th><th>De</th><th>Para</th><th>Motivo</th><th>Usuário</th></tr></thead>
+        <tbody>{% for m in movs %}<tr><td class="text-nowrap">{{ m.data|date:"d/m/Y H:i" }}</td><td>{{ m.get_tipo_display }}</td><td>{{ m.leito_origem|default:"-" }}</td><td>{{ m.leito_destino|default:"-" }}</td><td>{{ m.motivo|default:"-" }}</td><td>{{ m.usuario|default:"-" }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div></div>
+  </div>
+  <div class="col-lg-5">
+    {% if i.ativa and pode_editar %}
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6"><i class="bi bi-arrow-left-right"></i> Transferir de leito</h2>
+      <form method="post" action="{% url 'internacao:transferir' i.pk %}" class="row g-2">{% csrf_token %}
+        {% include "_campo.html" with f=transf_form.leito col="col-12" %}
+        {% include "_campo.html" with f=transf_form.data col="col-sm-6" %}
+        {% include "_campo.html" with f=transf_form.motivo col="col-sm-6" %}
+        {% include "_campo.html" with f=transf_form.higienizar col="col-12" %}
+        <div class="col-12"><button class="btn btn-outline-primary w-100" {% if not transf_form.leito.field.queryset.exists %}disabled{% endif %}>Transferir</button>
+          {% if not transf_form.leito.field.queryset.exists %}<div class="form-text">Nenhum leito livre no momento.</div>{% endif %}</div>
+      </form>
+    </div></div>
+    <div class="card mb-3 border-danger-subtle"><div class="card-body">
+      <h2 class="h6"><i class="bi bi-box-arrow-right"></i> Registrar alta / saída</h2>
+      <form method="post" action="{% url 'internacao:alta' i.pk %}" class="row g-2" onsubmit="return confirm('Confirmar a saída do paciente? A internação será encerrada.')">{% csrf_token %}
+        {% include "_campo.html" with f=alta_form.tipo_saida col="col-sm-6" %}
+        {% include "_campo.html" with f=alta_form.data col="col-sm-6" %}
+        {% include "_campo.html" with f=alta_form.cid_saida col="col-12" %}
+        {% include "_campo.html" with f=alta_form.destino col="col-12" %}
+        {% include "_campo.html" with f=alta_form.resumo col="col-12" %}
+        {% include "_campo.html" with f=alta_form.higienizar col="col-12" %}
+        <div class="col-12"><button class="btn btn-danger w-100">Registrar saída</button></div>
+      </form>
+    </div></div>
+    {% endif %}
+    {% if anteriores %}
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Outras internações do paciente</h2>
+      <ul class="list-unstyled small mb-0">{% for a in anteriores %}<li class="mb-1"><a href="{% url 'internacao:detalhe' a.pk %}">Nº {{ a.numero }}</a> · {{ a.data_admissao|date:"d/m/Y" }}{% if a.data_saida %} a {{ a.data_saida|date:"d/m/Y" }} · {{ a.get_tipo_saida_display }}{% else %} · internado{% endif %}</li>{% endfor %}</ul>
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

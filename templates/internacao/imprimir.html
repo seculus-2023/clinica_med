@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-br"><head><meta charset="utf-8"><title>Internação nº {{ i.numero }} - {{ i.paciente.nome }}</title>
+<style>
+body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 24px; }
+h1 { font-size: 17px; margin: 0; } h2 { font-size: 13px; margin: 18px 0 6px; border-bottom: 1px solid #999; padding-bottom: 2px; }
+table { width: 100%; border-collapse: collapse; } td, th { border: 1px solid #bbb; padding: 4px 6px; text-align: left; vertical-align: top; }
+th { background: #f1f1f1; width: 26%; } .cab { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 6px; }
+.pre { white-space: pre-line; } .ass { margin-top: 48px; display: flex; gap: 48px; } .ass div { flex: 1; border-top: 1px solid #111; text-align: center; padding-top: 4px; }
+@media print { body { margin: 10mm; } }
+</style></head>
+<body onload="window.print()">
+<div class="cab"><div><h1>{{ i.clinica.nome }}</h1>{% if i.clinica.cnes %}<div>CNES {{ i.clinica.cnes }}</div>{% endif %}</div>
+  <div style="text-align:right"><b>{% if i.ativa %}FICHA DE INTERNAÇÃO{% else %}RESUMO DE INTERNAÇÃO{% endif %}</b><br>Nº {{ i.numero }}</div></div>
+<h2>Paciente</h2>
+<table>
+  <tr><th>Nome</th><td>{{ i.paciente.nome }}</td></tr>
+  <tr><th>Nascimento / idade</th><td>{{ i.paciente.data_nascimento|date:"d/m/Y"|default:"-" }}{% if i.paciente.idade is not None %} ({{ i.paciente.idade }} anos){% endif %} · Sexo: {{ i.paciente.get_sexo_display|default:"-" }}</td></tr>
+  <tr><th>CPF</th><td>{{ i.paciente.cpf|default:"-" }}</td></tr>
+  <tr><th>Alergias</th><td>{{ i.paciente.alergias|default:"Nenhuma informada" }}</td></tr>
+  <tr><th>Convênio</th><td>{% if i.operadora %}{{ i.operadora }}{% if i.plano %} · {{ i.plano }}{% endif %}{% if i.carteirinha %} · carteirinha {{ i.carteirinha }}{% endif %}{% if i.senha_autorizacao %} · senha {{ i.senha_autorizacao }}{% endif %}{% else %}Particular / SUS{% endif %}</td></tr>
+  {% if i.acompanhante %}<tr><th>Acompanhante</th><td>{{ i.acompanhante }}{% if i.acompanhante_documento %} · {{ i.acompanhante_documento }}{% endif %}</td></tr>{% endif %}
+</table>
+<h2>Internação</h2>
+<table>
+  <tr><th>Admissão</th><td>{{ i.data_admissao|date:"d/m/Y H:i" }} · {{ i.get_carater_display }} · {{ i.get_tipo_display }} · origem: {{ i.get_origem_display|lower }}</td></tr>
+  <tr><th>Médico responsável</th><td>{{ i.medico }}{% if i.medico.registro_completo %} · {{ i.medico.registro_completo }}{% endif %}</td></tr>
+  <tr><th>Leito {% if i.ativa %}atual{% else %}de saída{% endif %}</th><td>{{ i.leito }}</td></tr>
+  <tr><th>CID principal</th><td>{{ i.cid|default:"-" }}</td></tr>
+  <tr><th>Motivo / diagnóstico</th><td class="pre">{{ i.motivo }}</td></tr>
+  {% if not i.ativa %}
+  <tr><th>Saída</th><td>{{ i.data_saida|date:"d/m/Y H:i" }} · {{ i.get_tipo_saida_display }}{% if i.destino_transferencia %} · {{ i.destino_transferencia }}{% endif %} · {{ i.dias }} dia(s)</td></tr>
+  <tr><th>CID de saída</th><td>{{ i.cid_saida|default:"-" }}</td></tr>
+  <tr><th>Resumo da alta</th><td class="pre">{{ i.resumo_saida|default:"-" }}</td></tr>
+  {% endif %}
+</table>
+<h2>Movimentação de leitos</h2>
+<table><tr><th style="width:auto">Data</th><th style="width:auto">Movimento</th><th style="width:auto">De</th><th style="width:auto">Para</th><th style="width:auto">Motivo</th></tr>
+{% for m in movs %}<tr><td>{{ m.data|date:"d/m/Y H:i" }}</td><td>{{ m.get_tipo_display }}</td><td>{{ m.leito_origem|default:"-" }}</td><td>{{ m.leito_destino|default:"-" }}</td><td>{{ m.motivo|default:"-" }}</td></tr>{% endfor %}</table>
+<div class="ass"><div>{{ i.medico }}<br>Médico responsável</div><div>Paciente ou responsável</div></div>
+<p style="margin-top:18px;font-size:10px;color:#555">Impresso em {% now "d/m/Y H:i" %}.</p>
+</body></html>

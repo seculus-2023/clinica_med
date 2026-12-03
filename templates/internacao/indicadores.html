@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Indicadores hospitalares{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1><i class="bi bi-graph-up"></i>Indicadores hospitalares</h1><p>{{ ini|date:"d/m/Y" }} a {{ fim|date:"d/m/Y" }} · {{ ind.dias }} dia(s) apurado(s)</p></div>
+</div>
+{% include "internacao/_abas.html" with aba_i="indicadores" %}
+<form class="d-flex flex-wrap gap-2 mb-3">
+  <input type="date" name="inicio" value="{{ ini|date:'Y-m-d' }}" class="form-control" style="max-width: 170px" aria-label="De">
+  <input type="date" name="fim" value="{{ fim|date:'Y-m-d' }}" class="form-control" style="max-width: 170px" aria-label="Até">
+  <button class="btn btn-light border"><i class="bi bi-search"></i> Calcular</button>
+</form>
+{% with t=ind.total %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-blue"><i class="bi bi-percent"></i></div><div><div class="v">{% if t.ocupacao is not None %}{{ t.ocupacao|floatformat:"-1" }}%{% else %}-{% endif %}</div><div class="l">Taxa de ocupação</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-teal"><i class="bi bi-hourglass-split"></i></div><div><div class="v">{{ t.permanencia|default_if_none:"-" }}</div><div class="l">Média de permanência (dias)</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-violet"><i class="bi bi-arrow-left-right"></i></div><div><div class="v">{{ t.admissoes }} / {{ t.saidas }}</div><div class="l">Admissões / saídas</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-red"><i class="bi bi-heart-pulse"></i></div><div><div class="v">{% if t.mortalidade is not None %}{{ t.mortalidade|floatformat:"-1" }}%{% else %}-{% endif %}</div><div class="l">Mortalidade ({{ t.obitos }} óbito{{ t.obitos|pluralize }})</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi"><div class="ic ic-amber"><i class="bi bi-arrow-repeat"></i></div><div><div class="v">{{ t.giro|default_if_none:"-" }}</div><div class="l">Giro de leito</div></div></div></div>
+</div>
+{% endwith %}
+<div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
+  <thead><tr><th>Unidade</th><th class="text-end">Leitos</th><th class="text-end">Pacientes-dia</th><th class="text-end">Leitos-dia</th><th class="text-end">Ocupação</th><th class="text-end">Admissões</th><th class="text-end">Saídas</th><th class="text-end">Permanência</th><th class="text-end">Óbitos</th><th class="text-end">Mortalidade</th><th class="text-end">Giro</th></tr></thead>
+  <tbody>{% for r in ind.unidades %}<tr>
+    <td>{{ r.unidade }}</td><td class="text-end">{{ r.leitos }}</td><td class="text-end">{{ r.pacientes_dia }}</td><td class="text-end">{{ r.leitos_dia }}</td>
+    <td class="text-end">{% if r.ocupacao is not None %}{{ r.ocupacao|floatformat:"-1" }}%{% else %}-{% endif %}</td>
+    <td class="text-end">{{ r.admissoes }}</td><td class="text-end">{{ r.saidas }}</td><td class="text-end">{{ r.permanencia|default_if_none:"-" }}</td>
+    <td class="text-end">{{ r.obitos }}</td><td class="text-end">{% if r.mortalidade is not None %}{{ r.mortalidade|floatformat:"-1" }}%{% else %}-{% endif %}</td><td class="text-end">{{ r.giro|default_if_none:"-" }}</td></tr>
+  {% empty %}<tr><td colspan="11"><div class="vazio">Nenhuma unidade de internação cadastrada.</div></td></tr>{% endfor %}</tbody>
+  {% if ind.unidades %}{% with t=ind.total %}<tfoot class="fw-semibold"><tr><td>Total</td><td class="text-end">{{ t.leitos }}</td><td class="text-end">{{ t.pacientes_dia }}</td><td class="text-end">{{ t.leitos_dia }}</td><td class="text-end">{% if t.ocupacao is not None %}{{ t.ocupacao|floatformat:"-1" }}%{% else %}-{% endif %}</td><td class="text-end">{{ t.admissoes }}</td><td class="text-end">{{ t.saidas }}</td><td class="text-end">{{ t.permanencia|default_if_none:"-" }}</td><td class="text-end">{{ t.obitos }}</td><td class="text-end">{% if t.mortalidade is not None %}{{ t.mortalidade|floatformat:"-1" }}%{% else %}-{% endif %}</td><td class="text-end">{{ t.giro|default_if_none:"-" }}</td></tr></tfoot>{% endwith %}{% endif %}
+</table></div></div>
+<p class="small text-muted mt-2">Pacientes-dia: censo às 24h (o paciente conta no dia em que estava internado à meia-noite). Leitos-dia: leitos operacionais hoje (sem manutenção/bloqueio) × dias do período.
+  Ocupação = pacientes-dia ÷ leitos-dia. Permanência = dias das internações encerradas no período ÷ saídas. Mortalidade = óbitos ÷ saídas. Giro = saídas ÷ leitos.</p>
+{% endblock %}

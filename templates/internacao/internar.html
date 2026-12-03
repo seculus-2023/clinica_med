@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block titulo %}{% if i %}Editar internação{% else %}Internar paciente{% endif %}{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <h1><i class="bi bi-hospital"></i>{% if i %}Editar internação nº {{ i.numero }}{% else %}Internar paciente{% endif %}</h1>
+  <a href="{% if i %}{% url 'internacao:detalhe' i.pk %}{% else %}{% url 'internacao:mapa' %}{% endif %}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+<form method="post" class="card" novalidate>{% csrf_token %}
+  <div class="card-body">
+    {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    {% if i %}<p class="text-muted mb-3"><b>{{ i.paciente }}</b> · leito {{ i.leito }}. Para trocar de leito use <b>Transferir</b> na internação.</p>{% endif %}
+    <h2 class="h6 text-muted">Paciente e leito</h2>
+    <div class="row g-3 mb-3">
+      {% if form.paciente %}{% include "_campo.html" with f=form.paciente col="col-md-6" %}{% endif %}
+      {% if form.leito %}{% include "_campo.html" with f=form.leito col="col-md-6" %}{% endif %}
+      {% include "_campo.html" with f=form.medico col="col-md-6 col-xl-4" %}
+      {% include "_campo.html" with f=form.data_admissao col="col-md-6 col-xl-4" %}
+      {% include "_campo.html" with f=form.previsao_alta col="col-md-6 col-xl-4" %}
+    </div>
+    <h2 class="h6 text-muted">Internação</h2>
+    <div class="row g-3 mb-3">
+      {% include "_campo.html" with f=form.carater col="col-md-4" %}
+      {% include "_campo.html" with f=form.tipo col="col-md-4" %}
+      {% include "_campo.html" with f=form.origem col="col-md-4" %}
+      {% include "_campo.html" with f=form.cid col="col-md-6" %}
+      {% include "_campo.html" with f=form.motivo col="col-12" %}
+    </div>
+    <h2 class="h6 text-muted">Convênio e autorização</h2>
+    <div class="row g-3 mb-3">
+      {% include "_campo.html" with f=form.operadora col="col-md-6 col-xl-4" %}
+      {% include "_campo.html" with f=form.plano col="col-md-6 col-xl-4" %}
+      {% include "_campo.html" with f=form.carteirinha col="col-md-6 col-xl-4" %}
+      {% include "_campo.html" with f=form.senha_autorizacao col="col-md-6 col-xl-4" %}
+      {% include "_campo.html" with f=form.dias_autorizados col="col-md-6 col-xl-4" %}
+    </div>
+    <h2 class="h6 text-muted">Acompanhante e observações</h2>
+    <div class="row g-3">
+      {% include "_campo.html" with f=form.acompanhante col="col-md-6" %}
+      {% include "_campo.html" with f=form.acompanhante_documento col="col-md-6" %}
+      {% include "_campo.html" with f=form.observacoes col="col-12" %}
+    </div>
+  </div>
+  <div class="card-footer bg-transparent d-flex gap-2 justify-content-end">
+    <button class="btn btn-primary"><i class="bi bi-check2"></i> {% if i %}Salvar{% else %}Internar{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

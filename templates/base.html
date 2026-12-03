@@ -30,6 +30,21 @@
       {% if acesso_consultorio %}
       <a class="item {% ativo '/consultorio' %}" href="{% url 'consultorio:fila' %}"><i class="bi bi-hospital"></i>Consultório</a>
       {% endif %}
+      {% if perm|pode:'internacao' %}
+      <details class="grupo" name="menu">
+        <summary><i class="bi bi-h-square"></i><span>Internação</span><i class="bi bi-chevron-down seta"></i></summary>
+        <div class="itens">
+          <a class="item {% if request.path == '/internacao/' %}active{% endif %}" href="{% url 'internacao:mapa' %}"><i class="bi bi-grid-3x3-gap"></i>Mapa de leitos</a>
+          {% if perm|edita:'internacao' %}<a class="item {% ativo '/internacao/internar' %}" href="{% url 'internacao:internar' %}"><i class="bi bi-person-plus"></i>Internar paciente</a>{% endif %}
+          <a class="item {% ativo '/internacao/internados' %}" href="{% url 'internacao:internados' %}"><i class="bi bi-people"></i>Censo / internações</a>
+          <a class="item {% ativo '/internacao/indicadores' %}" href="{% url 'internacao:indicadores' %}"><i class="bi bi-graph-up"></i>Indicadores</a>
+          {% if perm|edita:'internacao' %}
+          <a class="item {% ativo '/internacao/unidades' %}" href="{% url 'internacao:unidade_list' %}"><i class="bi bi-building"></i>Unidades de internação</a>
+          <a class="item {% ativo '/internacao/leitos' %}" href="{% url 'internacao:leito_list' %}"><i class="bi bi-hospital"></i>Leitos</a>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
       {% if perm|pode:'agenda' or perm|pode:'sessoes' %}
       <details class="grupo" name="menu">
         <summary><i class="bi bi-calendar3"></i><span>Agenda</span><i class="bi bi-chevron-down seta"></i></summary>

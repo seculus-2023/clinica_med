@@ -29,6 +29,7 @@ urlpatterns = [
     path('locacao/', include('locacao.urls')),
     path('farmacia/', include('farmacia.urls')),
     path('consultorio/', include('consultorio.urls')),
+    path('internacao/', include('internacao.urls')),
 ]
 
 if settings.DEBUG:
