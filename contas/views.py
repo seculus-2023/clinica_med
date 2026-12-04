@@ -77,7 +77,11 @@ def configuracoes(request):
     from django.urls import reverse
     link = settings.SITE_URL + reverse('agenda:online', args=[request.clinica.codigo_publico])
     portal = settings.SITE_URL + reverse('portal:entrar', args=[request.clinica.codigo_publico])
-    return render(request, 'contas/configuracoes.html', {'form': form, 'link_online': link, 'link_portal': portal})
+    app_medico = settings.SITE_URL + reverse('areamedica:agenda') + '?instalar=1'
+    app_paciente = portal + '?instalar=1'
+    return render(request, 'contas/configuracoes.html', {
+        'form': form, 'link_online': link, 'link_portal': portal,
+        'link_app_medico': app_medico, 'link_app_paciente': app_paciente})
 
 
 # ---------------- Usuários da clínica ----------------

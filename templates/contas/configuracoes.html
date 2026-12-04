@@ -3,6 +3,35 @@
 {% block conteudo %}
 <div class="page-head"><div><h1><i class="bi bi-gear"></i>Configurações da clínica</h1>
   <p>Dados cadastrais, WhatsApp remetente, e-mail e mensagens automáticas enviadas aos pacientes.</p></div></div>
+<div class="card mb-3"><div class="card-header"><i class="bi bi-phone me-1"></i>Aplicativos para instalar</div>
+  <div class="card-body"><p class="small text-muted mb-2">Envie o link por WhatsApp ou e-mail e abra no celular. No Android, use <b>⋮ &gt; Instalar aplicativo</b>;
+    no iPhone, <b>Compartilhar &gt; Adicionar à Tela de Início</b>.</p>
+    <div class="row g-3">
+      <div class="col-lg-6"><div class="border rounded p-2 h-100">
+        <div class="fw-semibold mb-1"><i class="bi bi-heart-pulse me-1 text-success"></i>App do médico</div>
+        <a href="{{ link_app_medico }}" target="_blank" rel="noopener" class="small text-break d-block mb-2">{{ link_app_medico }}</a>
+        <a href="{{ link_app_medico }}" target="_blank" rel="noopener" class="btn btn-success btn-sm"><i class="bi bi-download"></i> Instalar</a>
+        {% with txt="Instale o app do médico da "|add:request.clinica.nome|add:": "|add:link_app_medico %}<a href="https://wa.me/?text={{ txt|urlencode }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm"><i class="bi bi-whatsapp"></i> Enviar por WhatsApp</a>{% endwith %}
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-copiar="{{ link_app_medico }}"><i class="bi bi-clipboard"></i> Copiar link</button>
+      </div></div>
+      <div class="col-lg-6"><div class="border rounded p-2 h-100">
+        <div class="fw-semibold mb-1"><i class="bi bi-person-heart me-1 text-primary"></i>App do paciente</div>
+        <a href="{{ link_app_paciente }}" target="_blank" rel="noopener" class="small text-break d-block mb-2">{{ link_app_paciente }}</a>
+        <a href="{{ link_app_paciente }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm"><i class="bi bi-download"></i> Instalar</a>
+        {% with txt="Instale o app do paciente da "|add:request.clinica.nome|add:": "|add:link_app_paciente %}<a href="https://wa.me/?text={{ txt|urlencode }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm"><i class="bi bi-whatsapp"></i> Enviar por WhatsApp</a>{% endwith %}
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-copiar="{{ link_app_paciente }}"><i class="bi bi-clipboard"></i> Copiar link</button>
+      </div></div>
+    </div>
+  </div></div>
+<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copiar]'); if (!b) return;
+  navigator.clipboard.writeText(b.dataset.copiar).then(function () {
+    var h = b.innerHTML; b.innerHTML = '<i class="bi bi-check2"></i> Copiado'; setTimeout(function () { b.innerHTML = h; }, 1500);
+  });
+});
+</script>
+
 <form method="post" enctype="multipart/form-data" novalidate>
   {% csrf_token %}
   <div class="card mb-3"><div class="card-header"><i class="bi bi-building me-1"></i>Dados da clínica</div>

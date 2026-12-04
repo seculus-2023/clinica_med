@@ -130,6 +130,9 @@ class AutorizacaoPagamentoTests(TestCase):
         self.entrar(admin)
         r = self.client.get(reverse('contas:configuracoes'))
         self.assertContains(r, 'Limite para baixar pagamentos sem autorização')
+        self.assertContains(r, 'App do médico')
+        self.assertContains(r, 'App do paciente')
+        self.assertContains(r, 'https://wa.me/?text=Instale%20o%20app%20do%20m%C3%A9dico')
         v = Vinculo.objects.get(usuario=self.operador)
         r = self.client.post(reverse('contas:usuario_editar', args=[v.pk]), {
             'username': 'operador', 'first_name': 'Op', 'perfil': v.perfil_id, 'ativo': 'on',
