@@ -38,7 +38,7 @@ class ConfiguracaoClinicaForm(forms.ModelForm):
                   'notificar_sms', 'sms_provedor', 'sms_conta', 'sms_token', 'sms_remetente', 'sms_url',
                   'enviar_nps', 'enviar_aniversario', 'agendamento_online',
                   'online_antecedencia_horas', 'online_dias', 'telemedicina_url', 'google_avaliacao_url',
-                  'taxa_credito', 'taxa_debito',
+                  'taxa_credito', 'taxa_debito', 'limite_pagamento',
                   'msg_agendamento', 'msg_lembrete', 'msg_cancelamento', 'msg_pos_consulta', 'msg_nps',
                   'msg_aniversario']
         widgets = {'whatsapp_token': forms.PasswordInput(render_value=True),
@@ -67,6 +67,9 @@ class ConfiguracaoClinicaForm(forms.ModelForm):
 
     def grupo_online(self):
         return self._grupo('agendamento_online', 'taxa_debito')
+
+    def grupo_pagamentos(self):
+        return self._grupo('limite_pagamento', 'limite_pagamento')
 
     def grupo_mensagens(self):
         return self._grupo('msg_agendamento', 'msg_aniversario')
@@ -106,6 +109,9 @@ class UsuarioClinicaForm(forms.Form):
     senha = forms.CharField(label='Senha', widget=forms.PasswordInput, required=False,
                             help_text='Obrigatória para novo usuário. Deixe vazio para manter a atual.')
     ativo = forms.BooleanField(label='Acesso ativo nesta clínica', required=False, initial=True)
+    autoriza_pagamentos = forms.BooleanField(
+        label='Autoriza pagamentos', required=False,
+        help_text='Pode autorizar a baixa de despesas acima do limite definido nas configurações da clínica.')
 
     def __init__(self, *args, clinica=None, usuario=None, **kwargs):
         super().__init__(*args, **kwargs)

@@ -27,4 +27,10 @@ def clinica(request):
         ).filter(Q(usuario=request.user) | Q(usuario__isnull=True))
         ctx['lembretes_pendentes'] = list(pend[:8])
         ctx['lembretes_total'] = pend.count()
+        if request.clinica.limite_pagamento and ctx['perm'].get('financeiro', 'nenhum') != 'nenhum':
+            from financeiro.autorizacao import pode_autorizar
+            if pode_autorizar(request):
+                from financeiro.models import AutorizacaoPagamento
+                ctx['autorizacoes_pendentes'] = AutorizacaoPagamento.objects.filter(
+                    clinica=request.clinica, status='pendente').count()
     return ctx

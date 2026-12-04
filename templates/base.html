@@ -158,6 +158,7 @@
         <div class="itens">
           <a class="item {% if request.path == '/financeiro/' or '/financeiro/lancamentos' in request.path %}active{% endif %}" href="{% url 'financeiro:lancamentos' %}"><i class="bi bi-cash-coin"></i>Contas a pagar / receber</a>
           <a class="item {% ativo '/financeiro/caixa' %}" href="{% url 'financeiro:caixa' %}"><i class="bi bi-safe"></i>Caixa do dia</a>
+          <a class="item {% ativo '/financeiro/autorizacoes' %}" href="{% url 'financeiro:autorizacoes' %}"><i class="bi bi-shield-check"></i>Autorização de pagamentos{% if autorizacoes_pendentes %} <span class="badge rounded-pill text-bg-danger ms-1">{{ autorizacoes_pendentes }}</span>{% endif %}</a>
           <a class="item {% ativo '/financeiro/orcamentos' %}" href="{% url 'financeiro:orcamentos' %}"><i class="bi bi-file-earmark-ruled"></i>Orçamentos</a>
           <a class="item {% ativo '/financeiro/fluxo' %}" href="{% url 'financeiro:fluxo' %}"><i class="bi bi-graph-up-arrow"></i>Fluxo de caixa</a>
           <a class="item {% ativo '/financeiro/dre' %}" href="{% url 'financeiro:dre' %}"><i class="bi bi-clipboard-data"></i>DRE (resultado)</a>

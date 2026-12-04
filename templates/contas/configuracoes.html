@@ -40,6 +40,13 @@
       <div class="row g-3">{% for f in form.grupo_online %}{% include "_campo.html" with col="col-md-6 col-xl-4" %}{% endfor %}</div>
     </div></div>
 
+  <div class="card mb-3"><div class="card-header"><i class="bi bi-shield-check me-1"></i>Autorização de pagamentos</div>
+    <div class="card-body">
+      <p class="small text-muted mb-2">Despesas com valor acima do limite só podem ser baixadas depois de autorizadas por um usuário com a opção
+        <strong>Autoriza pagamentos</strong> marcada no cadastro de usuários. As autorizações ficam em Financeiro &rsaquo; Autorização de pagamentos.</p>
+      <div class="row g-3">{% for f in form.grupo_pagamentos %}{% include "_campo.html" with col="col-md-6 col-xl-4" %}{% endfor %}</div>
+    </div></div>
+
   <div class="card mb-3"><div class="card-header"><i class="bi bi-chat-text me-1"></i>Modelos de mensagens</div>
     <div class="card-body">
       <p class="small text-muted mb-2">Variáveis: <code>{paciente}</code> <code>{paciente_completo}</code> <code>{data}</code> <code>{hora}</code> <code>{medico}</code> <code>{tipo}</code> <code>{clinica}</code> <code>{link_confirmacao}</code> <code>{link_checkin}</code> <code>{link_avaliacao}</code> <code>{link_teleconsulta}</code> <code>{link_portal}</code> <code>{telefone_clinica}</code> <code>{whatsapp_clinica}</code> <code>{endereco}</code></p>

@@ -8,6 +8,7 @@
   <div><label class="form-label small mb-0" for="rDe">De</label><input type="date" id="rDe" name="de" value="{{ de|date:'Y-m-d' }}" class="form-control"></div>
   <div><label class="form-label small mb-0" for="rAte">Até</label><input type="date" id="rAte" name="ate" value="{{ ate|date:'Y-m-d' }}" class="form-control"></div>
   <div><label class="form-label small mb-0" for="rMed">Profissional</label><select name="medico" id="rMed" class="form-select"><option value="">Todos</option>{% for m in medicos %}<option value="{{ m.pk }}" {% if medico_sel == m.pk|stringformat:'s' %}selected{% endif %}>{{ m.nome }}</option>{% endfor %}</select></div>
+  {% if tipo == 'autorizacoes_pagamento' %}<div><label class="form-label small mb-0" for="rSit">Situação</label><select name="situacao" id="rSit" class="form-select"><option value="">Todas</option>{% for v, r in situacoes_autorizacao %}<option value="{{ v }}" {% if request.GET.situacao == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>{% endif %}
   <button class="btn btn-primary"><i class="bi bi-play"></i> Gerar</button>
 </div></form>
 {% if info %}

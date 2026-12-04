@@ -12,7 +12,7 @@
   <tbody>
   {% for v in vinculos %}
     <tr><td class="fw-semibold">{% if v.usuario.foto %}<img src="{{ v.usuario.foto.url }}" alt="" class="rounded-circle me-2" style="width:32px;height:32px;object-fit:cover;">{% else %}<i class="bi bi-person-circle fs-4 text-muted me-2 align-middle"></i>{% endif %}{{ v.usuario.get_full_name|default:"-" }}</td><td>{{ v.usuario.username }}</td><td>{{ v.usuario.email|default:"-" }}</td>
-      <td><span class="badge text-bg-light border">{{ v.perfil }}</span></td>
+      <td><span class="badge text-bg-light border">{{ v.perfil }}</span>{% if v.autoriza_pagamentos %} <span class="badge text-bg-info" title="Autoriza pagamentos acima do limite"><i class="bi bi-shield-check"></i> Autoriza pagamentos</span>{% endif %}</td>
       <td>{{ v.usuario.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
       <td>{% if v.ativo %}<span class="badge text-bg-success">Ativo</span>{% else %}<span class="badge text-bg-secondary">Inativo</span>{% endif %}</td>
       <td class="text-end">{% if perm|edita:'administrativo' %}<a href="{% url 'contas:usuario_editar' v.pk %}" class="btn btn-sm btn-light"><i class="bi bi-pencil"></i></a>{% endif %}</td></tr>

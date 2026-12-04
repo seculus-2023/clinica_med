@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import conciliacao, gestao, views
+from . import autorizacao, conciliacao, gestao, views
 
 app_name = 'financeiro'
 
@@ -20,6 +20,8 @@ urlpatterns = [
     path('dre/', gestao.dre, name='dre'),
     path('fluxo-de-caixa/', views.fluxo_caixa, name='fluxo'),
     path('lancamentos/<int:pk>/baixar/', views.baixar, name='baixar'),
+    path('autorizacoes/', autorizacao.autorizacoes, name='autorizacoes'),
+    path('autorizacoes/<int:pk>/decidir/', autorizacao.autorizacao_decidir, name='autorizacao_decidir'),
 ]
 urlpatterns += views.LancamentoCrud.urls('lancamentos')
 urlpatterns += views.CategoriaCrud.urls('categorias')

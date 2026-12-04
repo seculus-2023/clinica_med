@@ -46,6 +46,8 @@ RELATORIOS = [
     ('categorias', 'Receitas e despesas por categoria', 'bi-pie-chart', 'financeiro', 'Financeiro e convênios'),
     ('inadimplencia', 'Inadimplência (receitas vencidas)', 'bi-exclamation-triangle', 'financeiro',
      'Financeiro e convênios'),
+    ('autorizacoes_pagamento', 'Autorizações de pagamento', 'bi-shield-check', 'financeiro',
+     'Financeiro e convênios'),
     ('repasse', 'Repasse médico (split)', 'bi-people', 'financeiro', 'Financeiro e convênios'),
     ('convenios', 'Faturamento por convênio', 'bi-building-check', 'financeiro', 'Financeiro e convênios'),
     ('guias_tiss', 'Guias TISS emitidas', 'bi-file-earmark-text', 'convenios', 'Financeiro e convênios'),
@@ -365,6 +367,9 @@ def relatorios(request):
         grupos.setdefault(r[4], []).append(r)
     ctx = {'relatorios': disponiveis, 'grupos': list(grupos.items()), 'tipo': tipo, 'de': ini, 'ate': fim,
            'medicos': Medico.objects.filter(clinica=request.clinica), 'medico_sel': request.GET.get('medico', '')}
+    if tipo == 'autorizacoes_pagamento':
+        from financeiro.models import AutorizacaoPagamento
+        ctx['situacoes_autorizacao'] = AutorizacaoPagamento.STATUS
     info = next((r for r in disponiveis if r[0] == tipo), None)
     if info:
         cab, linhas, total = _gerar(tipo, request.clinica, ini, fim, request)

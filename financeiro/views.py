@@ -37,6 +37,14 @@ class LancamentoCrud(Crud):
     @classmethod
     def antes_salvar(cls, request, obj, form):
         obj.criado_por = obj.criado_por or request.user
+        if obj.status == 'pago' and ({'status', 'valor', 'tipo'} & set(form.changed_data) or not obj.pk):
+            if obj.pk is None:
+                obj.status = 'pendente'  # grava primeiro como pendente para poder registrar o pedido
+                obj.save()
+                obj.status = 'pago'
+            from .autorizacao import liberar_baixa
+            if not liberar_baixa(request, obj):
+                obj.status, obj.data_pagamento, obj.valor_pago = 'pendente', None, None
 
 
 class CategoriaCrud(Crud):
@@ -82,7 +90,11 @@ def lancamentos(request):
     }
     totais['saldo'] = totais['recebido'] - totais['pago']
     totais['previsto'] = totais['receber'] + totais['recebido'] - totais['pagar'] - totais['pago']
+    from .models import AutorizacaoPagamento
+    aguardando = set(AutorizacaoPagamento.objects.filter(
+        clinica=request.clinica, status='pendente', lancamento__in=qs).values_list('lancamento_id', flat=True))
     return render(request, 'financeiro/lancamentos.html', {
+        'aguardando': aguardando,
         'lancamentos': qs.order_by('vencimento', 'id'), 'de': ini, 'ate': fim, 'tipo': tipo, 'status': status,
         'q': q, 't': totais, 'formas': FORMAS_PAGAMENTO[1:],
         'pode_editar': tem_permissao(request, 'financeiro', 'editar')})
@@ -96,6 +108,10 @@ def baixar(request, pk):
         lan.status, lan.data_pagamento, lan.valor_pago = 'pendente', None, None
         messages.info(request, 'Baixa estornada.')
     else:
+        from .autorizacao import liberar_baixa
+        if lan.status != 'pendente' or not liberar_baixa(request, lan):
+            prox = request.POST.get('next', '')
+            return redirect(prox if prox.startswith('/') else 'financeiro:lancamentos')
         lan.status = 'pago'
         lan.data_pagamento = parse_date(request.POST.get('data', '')) or timezone.localdate()
         lan.forma_pagamento = request.POST.get('forma') or lan.forma_pagamento

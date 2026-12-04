@@ -246,6 +246,27 @@ def glosas(c, ini, fim, ini_dt, fim_dt, request):
     return cab, linhas, total
 
 
+# ------------------------------------------------------------------ autorizações de pagamento
+def autorizacoes_pagamento(c, ini, fim, ini_dt, fim_dt, request):
+    """Pedidos de autorização de pagamento (despesas acima do limite) feitos no período."""
+    from financeiro.models import AutorizacaoPagamento
+    qs = AutorizacaoPagamento.objects.filter(clinica=c, criado_em__gte=ini_dt, criado_em__lt=fim_dt).select_related(
+        'lancamento__categoria', 'solicitado_por', 'decidido_por').order_by('criado_em')
+    situacao = request.GET.get('situacao')
+    if situacao in ('pendente', 'autorizado', 'negado'):
+        qs = qs.filter(status=situacao)
+    cab = ['Solicitado em', 'Solicitante', 'Despesa', 'Categoria', 'Fornecedor', 'Vencimento', 'Valor',
+           'Limite', 'Situação', 'Autorizado / negado por', 'Data e hora da autorização', 'Observação']
+    linhas = [[_dh(a.criado_em), str(a.solicitado_por or ''), a.lancamento.descricao,
+               str(a.lancamento.categoria or ''), a.lancamento.fornecedor, _data(a.lancamento.vencimento),
+               moeda(a.valor), moeda(a.limite), a.get_status_display(), str(a.decidido_por or ''),
+               _dh(a.decidido_em), a.observacao] for a in qs]
+    aut = [a for a in qs if a.status == 'autorizado']
+    total = ['Total', f'{len(linhas)} pedido(s)', '', '', '', '', moeda(sum(a.valor for a in qs)), '',
+             f'{len(aut)} autorizado(s)', '', '', f'autorizado: {moeda(sum(a.valor for a in aut))}'] if linhas else None
+    return cab, linhas, total
+
+
 # ------------------------------------------------------------------ locação de salas
 def locacoes(c, ini, fim, ini_dt, fim_dt, request):
     from locacao.models import Locacao
@@ -395,4 +416,5 @@ GERADORES = {
     'locacoes': locacoes,
     'diagnosticos': diagnosticos,
     'documentos_emitidos': documentos_emitidos,
+    'autorizacoes_pagamento': autorizacoes_pagamento,
 }

@@ -99,7 +99,8 @@ def usuario_form(request, pk=None):
     if vinculo:
         inicial = {'username': usuario.username, 'first_name': usuario.first_name, 'last_name': usuario.last_name,
                    'email': usuario.email, 'telefone': usuario.telefone, 'foto': usuario.foto,
-                   'perfil': vinculo.perfil, 'ativo': vinculo.ativo}
+                   'perfil': vinculo.perfil, 'ativo': vinculo.ativo,
+                   'autoriza_pagamentos': vinculo.autoriza_pagamentos}
     form = UsuarioClinicaForm(request.POST or None, request.FILES or None, initial=inicial,
                               clinica=request.clinica, usuario=usuario)
     if request.method == 'POST' and form.is_valid() and not vinculo and _limite(request, 'usuarios'):
@@ -119,9 +120,11 @@ def usuario_form(request, pk=None):
         if vinculo:
             vinculo.perfil = d['perfil']
             vinculo.ativo = d['ativo']
+            vinculo.autoriza_pagamentos = d['autoriza_pagamentos']
             vinculo.save()
         else:
-            Vinculo.objects.create(usuario=u, clinica=request.clinica, perfil=d['perfil'], ativo=d['ativo'])
+            Vinculo.objects.create(usuario=u, clinica=request.clinica, perfil=d['perfil'], ativo=d['ativo'],
+                                   autoriza_pagamentos=d['autoriza_pagamentos'])
         messages.success(request, 'Usuário salvo.')
         return redirect('contas:usuarios')
     return render(request, 'form_simples.html', {

@@ -238,3 +238,26 @@ class ItemOrcamento(models.Model):
     @property
     def nome(self):
         return self.descricao or (str(self.tipo) if self.tipo else '')
+
+
+class AutorizacaoPagamento(ClinicaModel):
+    """Liberação da baixa de uma despesa acima do limite da clínica (Configurações > limite_pagamento)."""
+    STATUS = [('pendente', 'Aguardando autorização'), ('autorizado', 'Autorizado'), ('negado', 'Negado')]
+    lancamento = models.ForeignKey(Lancamento, on_delete=models.CASCADE, related_name='autorizacoes')
+    valor = models.DecimalField('Valor (R$)', max_digits=12, decimal_places=2)
+    limite = models.DecimalField('Limite vigente (R$)', max_digits=12, decimal_places=2, default=0)
+    status = models.CharField(max_length=10, choices=STATUS, default='pendente')
+    solicitado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                       related_name='+', verbose_name='Solicitado por')
+    decidido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+', verbose_name='Autorizado / negado por')
+    decidido_em = models.DateTimeField('Data e hora da autorização', null=True, blank=True)
+    observacao = models.CharField('Observação', max_length=250, blank=True)
+
+    class Meta:
+        ordering = ['-criado_em']
+        verbose_name = 'Autorização de pagamento'
+        verbose_name_plural = 'Autorizações de pagamento'
+
+    def __str__(self):
+        return f'{self.lancamento} - {self.get_status_display()}'

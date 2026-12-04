@@ -125,6 +125,10 @@ class Clinica(models.Model):
         help_text='Pacientes que derem nota 9 ou 10 na pesquisa são convidados a avaliar a clínica no Google.')
     taxa_credito = models.DecimalField('Taxa cartão de crédito (%)', max_digits=5, decimal_places=2, default=0)
     taxa_debito = models.DecimalField('Taxa cartão de débito (%)', max_digits=5, decimal_places=2, default=0)
+    limite_pagamento = models.DecimalField(
+        'Limite para baixar pagamentos sem autorização (R$)', max_digits=12, decimal_places=2, default=0,
+        help_text='Despesas acima deste valor só podem ser baixadas com autorização de um usuário autorizador. '
+                  '0 = sem limite (não exige autorização).')
 
     criado_em = models.DateTimeField(auto_now_add=True)
 
@@ -193,6 +197,9 @@ class Vinculo(models.Model):
     clinica = models.ForeignKey(Clinica, on_delete=models.CASCADE, related_name='vinculos')
     perfil = models.ForeignKey(Perfil, on_delete=models.PROTECT, related_name='vinculos')
     ativo = models.BooleanField(default=True)
+    autoriza_pagamentos = models.BooleanField(
+        'Autoriza pagamentos', default=False,
+        help_text='Pode autorizar a baixa de despesas acima do limite definido nas configurações da clínica.')
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:

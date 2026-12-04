@@ -30,7 +30,7 @@
     <tr><td>{{ l.vencimento|date:"d/m/Y" }}</td>
       <td><i class="bi {% if l.tipo == 'receita' %}bi-arrow-down-circle text-success{% else %}bi-arrow-up-circle text-danger{% endif %}"></i> {% if pode_editar %}<a href="{% url 'financeiro:lancamento_editar' l.pk %}" class="text-decoration-none">{{ l.descricao }}</a>{% else %}{{ l.descricao }}{% endif %} {% if l.parcela %}<small class="text-muted">({{ l.parcela }})</small>{% endif %}</td>
       <td>{{ l.categoria|default:"-" }}</td><td>{% if l.paciente %}{{ l.paciente }}{% else %}{{ l.fornecedor|default:"-" }}{% endif %}</td>
-      <td>{% if l.status == 'pago' %}<span class="badge text-bg-success">Pago {{ l.data_pagamento|date:"d/m" }}</span>{% elif l.status == 'cancelado' %}<span class="badge text-bg-secondary">Cancelado</span>{% elif l.atrasado %}<span class="badge text-bg-danger">Atrasado</span>{% else %}<span class="badge text-bg-warning">Pendente</span>{% endif %}</td>
+      <td>{% if l.status == 'pago' %}<span class="badge text-bg-success">Pago {{ l.data_pagamento|date:"d/m" }}</span>{% elif l.status == 'cancelado' %}<span class="badge text-bg-secondary">Cancelado</span>{% elif l.atrasado %}<span class="badge text-bg-danger">Atrasado</span>{% else %}<span class="badge text-bg-warning">Pendente</span>{% endif %}{% if l.pk in aguardando %} <a href="{% url 'financeiro:autorizacoes' %}" class="badge text-bg-info text-decoration-none" title="Valor acima do limite: aguardando autorização"><i class="bi bi-hourglass-split"></i> Aguardando autorização</a>{% endif %}</td>
       <td class="num fw-semibold {% if l.tipo == 'despesa' %}text-danger{% endif %}">{{ l.valor|moeda }}</td>
       <td class="text-end text-nowrap">{% if pode_editar %}
         {% if l.status == 'pendente' %}
